@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 
 const requireFromFrontend = createRequire(new URL('../frontend/package.json', import.meta.url))
 let chromium
@@ -138,6 +139,9 @@ async function testRole(browser, role) {
 
 async function testJml(page) {
   const username = `e2e-jml-${runId}`
+  await assertJoinerFormClears(page, 'cancel')
+  await assertJoinerFormClears(page, 'close')
+  await assertJoinerFormClears(page, 'overlay')
   await page.getByRole('button', { name: '+ Novo utilizador' }).click()
   const dialog = page.getByRole('dialog', { name: 'Novo utilizador' })
   await dialog.getByLabel('Nome', { exact: true }).fill('E2E')
@@ -164,6 +168,24 @@ async function testJml(page) {
   console.log('PASS JML Joiner–Mover–Leaver')
 }
 
+async function assertJoinerFormClears(page, closeWith) {
+  await page.getByRole('button', { name: '+ Novo utilizador' }).click()
+  let dialog = page.getByRole('dialog', { name: 'Novo utilizador' })
+  await dialog.getByLabel('Username', { exact: true }).fill(`discard-${closeWith}`)
+  await dialog.getByLabel('Password temporária', { exact: true }).fill(password)
+  if (closeWith === 'cancel') await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  else if (closeWith === 'close') await dialog.getByRole('button', { name: 'Fechar' }).click()
+  else await page.locator('.overlay').click({ position: { x: 4, y: 4 } })
+  await dialog.waitFor({ state: 'detached' })
+
+  await page.getByRole('button', { name: '+ Novo utilizador' }).click()
+  dialog = page.getByRole('dialog', { name: 'Novo utilizador' })
+  assert(await dialog.getByLabel('Username', { exact: true }).inputValue() === '', `${closeWith}: username JML não foi limpo.`)
+  assert(await dialog.getByLabel('Password temporária', { exact: true }).inputValue() === '', `${closeWith}: password JML não foi limpa.`)
+  assert(await dialog.locator('label').filter({ hasText: 'Perfil' }).locator('select').inputValue() === 'OPERATOR', `${closeWith}: perfil JML não regressou ao inicial.`)
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+}
+
 async function waitUntil(predicate, message, timeout = 20_000) {
   const deadline = Date.now() + timeout
   while (Date.now() < deadline) {
@@ -178,6 +200,10 @@ let browser
 try {
   token = await adminToken()
   await provisionUsers(token)
+  execFileSync(process.execPath, ['scripts/gateway-e2e.mjs'], {
+    stdio: 'inherit',
+    env: { ...process.env, E2E_USERNAME: `e2e-admin-${runId}`, E2E_PASSWORD: password },
+  })
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : { channel: 'chrome' }) })
   for (const role of roles) {
     await testRole(browser, role)

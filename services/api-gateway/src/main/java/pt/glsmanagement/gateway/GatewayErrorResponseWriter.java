@@ -40,4 +40,20 @@ final class GatewayErrorResponseWriter {
             return response.setComplete();
         }
     }
+
+    static String messageFor(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 400 -> "O pedido é inválido.";
+            case 401 -> "É necessário iniciar sessão para continuar.";
+            case 403 -> "Não tem permissão para realizar esta operação.";
+            case 404 -> "O recurso pedido não existe.";
+            case 405 -> "O método HTTP não é permitido para este recurso.";
+            case 409 -> "O pedido entra em conflito com o estado atual do recurso.";
+            case 413, 431 -> "O pedido excede o tamanho permitido.";
+            case 429 -> "Foram efetuados demasiados pedidos. Tente novamente dentro de momentos.";
+            case 502, 503 -> "O serviço está temporariamente indisponível.";
+            case 504 -> "O serviço demorou demasiado tempo a responder.";
+            default -> "Ocorreu um erro interno ao processar o pedido.";
+        };
+    }
 }

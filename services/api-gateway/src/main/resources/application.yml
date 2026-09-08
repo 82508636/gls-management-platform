@@ -42,35 +42,59 @@ spring:
               uri: ${LEGACY_BACKEND_URL:http://localhost:8080}
               predicates:
                 - Path=/api/customers/*/services
+              filters:
+                - name: CircuitBreaker
+                  args: { name: legacyCustomerServices }
             - id: legacy-shipments
               order: -90
               uri: ${LEGACY_BACKEND_URL:http://localhost:8080}
               predicates:
                 - Path=/api/shipments/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: legacyShipments }
             - id: customer-service
               uri: ${CUSTOMER_SERVICE_URL:http://localhost:8082}
               predicates:
                 - Path=/api/customers/**,/api/recipients/**,/api/vat-validations/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: customerService }
             - id: pickup-service
               uri: ${PICKUP_SERVICE_URL:http://localhost:8081}
               predicates:
                 - Path=/api/pickup-points/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: pickupService }
             - id: workforce-service
               uri: ${WORKFORCE_SERVICE_URL:http://localhost:8083}
               predicates:
                 - Path=/api/reference-data/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: workforceService }
             - id: identity-service
               uri: ${IDENTITY_SERVICE_URL:http://localhost:8084}
               predicates:
                 - Path=/api/admin/users/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: identityService }
             - id: catalog-service
               uri: ${CATALOG_SERVICE_URL:http://localhost:8085}
               predicates:
                 - Path=/api/operational-services/**,/api/service-groups/**,/api/billing/zones/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: catalogService }
             - id: pricing-service
               uri: ${PRICING_SERVICE_URL:http://localhost:8086}
               predicates:
                 - Path=/api/pricing/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: pricingService }
 
 server:
   port: ${API_GATEWAY_PORT:8090}
@@ -90,3 +114,10 @@ management:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  identity-validation:
+    enabled: ${GATEWAY_IDENTITY_VALIDATION_ENABLED:true}
+    base-url: ${IDENTITY_SERVICE_URL:http://localhost:8084}
+    timeout: ${GATEWAY_IDENTITY_TIMEOUT:2s}
+  reference-cache:
+    ttl: ${GATEWAY_REFERENCE_CACHE_TTL:30s}
+    max-entries: ${GATEWAY_REFERENCE_CACHE_MAX_ENTRIES:256}

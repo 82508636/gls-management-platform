@@ -23,55 +23,57 @@ Atualizado em 8 de setembro de 2026.
 - Não existe integração real com a API GLS; o fornecedor logístico continua isolado por uma interface mock.
 - O API Gateway está operacional e o frontend já aponta para ele. O arranque integrado, as rotas autenticadas e o
   encaminhamento para os seis microserviços e para Envios no backend legado foram confirmados localmente.
-- O API Gateway normaliza os seus erros de autenticação e autorização; os erros funcionais devolvidos pelos serviços
-  ainda não partilham um contrato único.
+- O API Gateway normaliza os seus erros e os erros funcionais devolvidos pelos serviços num contrato único com
+  `timestamp`, `status`, `message` e `traceId`.
 
 ## Estado P0, P1 e P2
 
 ### P0
 
 - **Concluído — P0.1 Segurança e permissões:** helper JWT, conversor de roles, autorização de `HEAD` e matriz backend cobertos pelo reactor Maven verde.
-- **Implementado, validação final pendente — P0.2 JML/Keycloak:** Joiner, Mover, Leaver, auditoria, revogação imediata,
-  compensação de criação parcial, timeouts e persistência *fail closed* da decisão local estão implementados. Mover e
-  Leaver bloqueiam primeiro o token antigo numa transação independente e só depois alteram o Keycloak; falta repetir o
-  `clean test` Docker dos módulos afetados.
+- **Concluído — P0.2 JML/Keycloak:** Joiner, Mover, Leaver, auditoria, revogação imediata, compensação de criação
+  parcial, timeouts e persistência *fail closed* da decisão local estão implementados e validados. Mover e Leaver
+  bloqueiam primeiro o token antigo numa transação independente e só depois alteram o Keycloak.
 - **Concluído — P0.3 Estado inicial do cliente:** qualquer criação resulta num cliente inativo; só `ADMIN` altera o estado pelo endpoint dedicado.
 - **Concluído — P0.4 Paginação:** conteúdo, metadados, pesquisa e filtro usam a página pedida ao backend.
 - **Concluído — P0.5 Sessão OIDC:** recuperação silenciosa, deep-link, refresh partilhado e logout estão implementados sem persistir tokens em `localStorage`.
 
 ### P1
 
-- **Em curso — P1.1 API Gateway**, dividido nas seguintes tarefas:
+- **Concluído — P1.1 API Gateway**, dividido nas seguintes tarefas:
   - **P1.1.1 — Concluído:** módulo Spring Cloud Gateway 4.3.5, porta `8090`, health check e oito rotas explícitas para
     os seis serviços e o backend legado, com arranque Docker integrado confirmado.
-  - **P1.1.2 — Implementado:** autenticação JWT no gateway e defesa em profundidade, mantendo validação JML e roles
-    nos microserviços.
-  - **P1.1.3 — Implementado:** CORS central, cabeçalhos seguros, limites de 2 MB/16 KB e timeouts configuráveis.
-  - **P1.1.4 — Implementado:** `X-Correlation-ID` validado, gerado e propagado em pedidos e respostas.
-  - **P1.1.5 — Implementado:** frontend migrado para o endpoint único `VITE_GATEWAY_API_URL`; build TypeScript verde.
-  - **P1.1.6 — Parcial:** respostas `401/403`, falhas de ligação e timeouts do gateway seguem JSON comum com `traceId`;
-    falta normalizar os erros funcionais devolvidos por todos os serviços.
-  - **P1.1.7 — Implementado:** rate limiting por identidade autenticada, com token bucket partilhado em Redis e limites
-    configuráveis; falta o teste E2E de saturação dos limites.
-  - **P1.1.8 — Pendente por segurança:** cache apenas para dados de referência, depois de garantir validação JML nos
-    cache hits e invalidação nas escritas.
-  - **P1.1.9 — Parcial:** o E2E real pela porta `8090` valida Authorization Code + PKCE, erro anónimo `401` com
-    `traceId`, dez endpoints autenticados que cobrem todas as rotas configuradas, `X-Correlation-ID` e `HEAD`.
-    Faltam `403`, saturação do rate limiting, limites de payload/header, upstream indisponível, circuit breakers e
-    integração deste cenário na CI.
-- **Pendente — P1.2 Modal JML:** Cancelar, fechar e clicar no overlay ainda não limpam todos os dados, incluindo a password temporária.
-- **Pendente — P1.3 Operações em curso:** faltam estados `submitting`/`pendingActionId` para impedir pedidos duplicados.
-- **Parcial — P1.4 Conta e pesquisa:** pesquisa e filtros globais no backend estão concluídos; um deep-link da conta ainda depende do cliente já estar na página carregada.
-- **Parcial — P1.5 Países:** o backend aceita países fora do VIES como `NOT_APPLICABLE`, mas o seletor do frontend ainda apresenta apenas o conjunto VIES.
+  - **P1.1.2 — Concluído:** autenticação JWT e validação JML *fail closed* no gateway, mantendo validação JML e
+    roles nos microserviços.
+  - **P1.1.3 — Concluído:** CORS central, cabeçalhos seguros, limites de 2 MB/16 KB e timeouts configuráveis.
+  - **P1.1.4 — Concluído:** `X-Correlation-ID` validado, gerado e propagado em pedidos e respostas.
+  - **P1.1.5 — Concluído:** frontend migrado para o endpoint único `VITE_GATEWAY_API_URL`; build TypeScript verde.
+  - **P1.1.6 — Concluído:** respostas `4xx/5xx`, falhas de ligação, timeouts e erros funcionais dos serviços seguem
+    JSON comum com `traceId`, sem expor o corpo interno do serviço.
+  - **P1.1.7 — Concluído:** rate limiting por identidade autenticada, com token bucket partilhado em Redis, limites
+    configuráveis e cenário E2E de saturação.
+  - **P1.1.8 — Concluído:** cache curta e limitada a catálogos de referência, executada depois da validação JML,
+    com invalidação em qualquer escrita e telemetria `HIT`/`MISS`.
+  - **P1.1.9 — Concluído:** E2E pela porta `8090` cobre Authorization Code + PKCE, `401`, `403`, dez rotas,
+    correlação, `HEAD`, payload/cabeçalhos excessivos, cache e saturação do rate limit; a CI arranca toda a topologia e executa-o.
+    Falhas e circuit breakers têm testes de componente sem desligar serviços durante o E2E.
+- **Concluído — P1.2 Modal JML:** Cancelar, fechar e clicar no overlay limpam todos os dados, incluindo a password;
+  os três caminhos foram adicionados ao cenário Playwright.
+- **Concluído — P1.3 Operações em curso:** `submitting` e `pendingActionId` impedem duplicação de Joiner/Mover/Leaver
+  e de POST/PUT/PATCH/DELETE de clientes.
+- **Concluído — P1.4 Conta e pesquisa:** pesquisa/filtros são globais no backend e deep-links carregam diretamente
+  `GET /api/customers/{id}`, independententes da página atualmente carregada.
+- **Concluído — P1.5 Países:** moradas e faturação apresentam países ISO internacionais; países fora do VIES
+  continuam válidos e a validação fiscal devolve `NOT_APPLICABLE`.
 
 O relatório PDF foi retirado do caminho crítico e movido para o backlog P3.
 
 ### P2 — automação
 
 - **Concluído:** testes Java de todo o reactor executam em Maven 3.9.11/Java 21 e estão ligados à CI.
-- **Parcial:** existe cenário Playwright de segurança/JML na CI, mas falta voltar a executá-lo sobre este estado consolidado.
+- **Concluído:** cenário Playwright de segurança/JML executado sobre o estado consolidado através do API Gateway.
 - **Pendente:** testes de componentes frontend com Vitest/React Testing Library, paginação com mais de 50 clientes,
-  integração PostgreSQL/Testcontainers, smoke VIES automatizado opt-in e E2E completo através do API Gateway.
+  integração PostgreSQL/Testcontainers e smoke VIES automatizado opt-in.
 
 Os seis microserviços publicados neste estado usam a versão de desenvolvimento `0.0.1-SNAPSHOT`. A numeração de release deve ser definida antes de produzir a primeira versão imutável.
 

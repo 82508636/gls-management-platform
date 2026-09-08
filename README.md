@@ -43,10 +43,11 @@ ambiente, verifique `http://localhost:8081/actuator/health` até `http://localho
 `http://localhost:8090/actuator/health`; todos devem responder `{"status":"UP"}`. O backend legado da porta `8080` é iniciado separadamente e continua necessário apenas
 para os domínios ainda não extraídos, nomeadamente Envios.
 
-O gateway valida a presença e assinatura do JWT antes do encaminhamento, limita pedidos e cabeçalhos, aplica timeouts,
+O gateway valida a presença, assinatura e decisão JML atual do JWT antes do encaminhamento, limita pedidos e cabeçalhos, aplica timeouts,
 CORS e cabeçalhos seguros, e propaga um `X-Correlation-ID`. Os microserviços continuam a validar o token, a revogação
 JML e as roles: o gateway não substitui a autorização do dono de cada domínio. O rate limiting usa Redis e uma chave
-por identidade autenticada. A cache continua desativada até existir uma política que não contorne a revogação imediata.
+por identidade autenticada. A cache limita-se a catálogos de referência, é invalidada nas escritas e só é consultada
+depois de o gateway confirmar a decisão JML atual.
 
 O realm local `ltft` é importado automaticamente com o cliente público `ltft-web` e os perfis `ADMIN`, `OPERATOR`, `ACCOUNTING`, `CUSTOMER`, `DRIVER` e `FRONT_DESK`. As credenciais administrativas locais vêm de `.env`; os valores de exemplo não devem ser usados em produção.
 

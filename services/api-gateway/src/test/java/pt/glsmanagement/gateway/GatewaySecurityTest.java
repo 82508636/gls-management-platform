@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 
-@WebFluxTest(controllers = GatewaySecurityTest.TestController.class)
+@WebFluxTest(controllers = GatewaySecurityTest.TestController.class, properties = "app.identity-validation.enabled=false")
 @Import({SecurityConfig.class, CorrelationIdFilter.class, GatewayErrorResponseWriter.class})
 class GatewaySecurityTest {
     @MockitoBean ReactiveJwtDecoder jwtDecoder;

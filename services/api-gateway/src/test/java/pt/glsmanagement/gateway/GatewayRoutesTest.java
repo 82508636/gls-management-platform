@@ -43,4 +43,16 @@ class GatewayRoutesTest {
         assertThat(routesById.get("legacy-customer-services").getOrder())
                 .isLessThan(routesById.get("customer-service").getOrder());
     }
+
+    @Test
+    void isolatesEveryDestinationWithItsOwnCircuitBreaker() {
+        var routes = routeDefinitionLocator.getRouteDefinitions().collectList().block();
+
+        assertThat(routes).isNotNull();
+        assertThat(routes).allSatisfy(route -> assertThat(route.getFilters())
+                .anySatisfy(filter -> {
+                    assertThat(filter.getName()).isEqualTo("CircuitBreaker");
+                    assertThat(filter.getArgs()).containsKey("name");
+                }));
+    }
 }

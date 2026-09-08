@@ -7,8 +7,9 @@ corre na porta `8090`, valida o JWT e encaminha apenas a
 superfície `/api` explicitamente publicada. Endpoints internos (`/internal/**`) e endpoints de administração técnica
 não são expostos.
 
-O gateway é uma primeira barreira. Cada microserviço continua responsável por validar o JWT, consultar o estado JML e
-aplicar as suas roles. Esta defesa em profundidade evita que um acesso direto à porta interna altere as permissões.
+O gateway valida o JWT e consulta o estado JML no `identity-service` antes de encaminhar **ou servir uma resposta em
+cache**. Se a decisão não estiver disponível, o acesso falha de forma fechada. Cada microserviço repete a validação do
+JWT, do JML e das roles. Esta defesa em profundidade evita que um acesso direto à porta interna altere as permissões.
 
 ## Rotas publicadas
 
@@ -32,18 +33,21 @@ backend legado durante a migração.
 - limite de 2 MB por pedido e 16 KB para cabeçalhos;
 - timeout de ligação de 2 segundos e resposta de 10 segundos por defeito;
 - cabeçalhos HTTP seguros;
-- erros `401` e `403` em JSON, sem detalhes internos;
+- contrato JSON comum para erros do gateway e respostas de erro dos serviços, sem detalhes internos;
 - criação ou validação de `X-Correlation-ID`, propagado ao serviço e devolvido ao cliente;
 - configuração no namespace nativo `spring.cloud.gateway.server.webflux`, sem depender do migrador de propriedades;
-- `Cache-Control: no-store` enquanto não existir uma política de cache compatível com JML;
+- circuit breaker independente para cada destino;
+- cache curta e limitada apenas para catálogos de referência, sempre depois da validação JML;
 - rate limiting distribuído em Redis, por identidade autenticada: 20 pedidos/segundo e rajada de 40 por defeito;
 - métricas e health check por Actuator.
 
 ## Cache e rate limiting
 
-Não existe cache partilhada neste incremento. Uma resposta servida sem contactar o serviço de destino poderia evitar a
-validação de revogação imediata. A futura cache ficará limitada a dados de referência explicitamente classificados,
-terá invalidação em escritas e só será ativada depois de o gateway validar também a decisão JML.
+A cache aceita exclusivamente leituras `GET` de perfis/categorias profissionais, grupos de serviços e zonas de
+faturação. Tem TTL de 30 segundos e limite de 256 entradas por instância. Uma escrita em qualquer desses catálogos
+invalida todas as entradas de referência. O cabeçalho `X-Platform-Cache` indica `HIT` ou `MISS`. Dados de clientes,
+utilizadores, envios, preços e decisões de autorização nunca são guardados nesta cache. Como a decisão JML é validada
+antes dos filtros de routing, até um `HIT` exige uma sessão atualmente autorizada.
 
 O rate limiting usa um token bucket em Redis e a identidade autenticada como chave. Assim, várias instâncias do gateway
 partilham a mesma decisão e um utilizador não obtém mais capacidade por mudar de instância. Pedidos API sem identidade
@@ -60,6 +64,9 @@ são expostos por CORS para diagnóstico pelo cliente web.
 - `GATEWAY_MAX_HEADER_SIZE=16KB`
 - `GATEWAY_RATE_LIMIT_REPLENISH=20`
 - `GATEWAY_RATE_LIMIT_BURST=40`
+- `GATEWAY_IDENTITY_TIMEOUT=2s`
+- `GATEWAY_REFERENCE_CACHE_TTL=30s`
+- `GATEWAY_REFERENCE_CACHE_MAX_ENTRIES=256`
 - `REDIS_TIMEOUT=2s`
 - `LEGACY_BACKEND_URL=http://host.docker.internal:8080` dentro do Compose
 

@@ -43,9 +43,7 @@ jobs:
       DATABASE_USERNAME: gls
       DATABASE_PASSWORD: gls_local
       E2E_APP_URL: http://localhost:5173
-      # Este cenário valida ainda o JML do backend legado. O E2E dedicado ao gateway
-      # será ativado com Redis e os seis serviços no P1.1.9.
-      VITE_GATEWAY_API_URL: http://localhost:8080/api
+      VITE_GATEWAY_API_URL: http://localhost:8090/api
       PLAYWRIGHT_EXECUTABLE_PATH: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v4
@@ -68,12 +66,15 @@ jobs:
         run: docker compose up -d --wait postgres keycloak
       - name: Start backend
         run: mvn --batch-mode --file backend/pom.xml spring-boot:run > /tmp/ltft-backend.log 2>&1 &
+      - name: Start microservices and API Gateway
+        run: docker compose up -d --build --wait api-gateway
       - name: Start frontend
         working-directory: frontend
         run: npm run dev -- --host 127.0.0.1 > /tmp/ltft-frontend.log 2>&1 &
       - name: Wait for application
         run: |
           timeout 120 bash -c 'until curl --fail --silent http://localhost:8080/actuator/health; do sleep 2; done'
+          timeout 180 bash -c 'until curl --fail --silent http://localhost:8090/actuator/health; do sleep 2; done'
           timeout 60 bash -c 'until curl --fail --silent http://localhost:5173; do sleep 2; done'
       - name: Security and JML E2E
         run: node scripts/security-e2e.mjs
@@ -87,7 +88,7 @@ jobs:
         run: |
           cat /tmp/ltft-backend.log || true
           cat /tmp/ltft-frontend.log || true
-          docker compose logs keycloak postgres || true
+          docker compose logs keycloak postgres api-gateway identity-service customer-service pickup-service workforce-service catalog-service pricing-service redis || true
       - name: Stop local infrastructure
         if: always()
         run: docker compose down -v

@@ -69,7 +69,8 @@ class SecurityConfig {
                 "X-RateLimit-Remaining",
                 "X-RateLimit-Replenish-Rate",
                 "X-RateLimit-Burst-Capacity",
-                "X-RateLimit-Requested-Tokens"));
+                "X-RateLimit-Requested-Tokens",
+                ReferenceResponseCacheFilter.CACHE_HEADER));
         configuration.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

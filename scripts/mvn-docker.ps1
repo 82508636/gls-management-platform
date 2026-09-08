@@ -38,8 +38,26 @@ $dockerArguments = @(
     "--batch-mode"
 ) + $MavenArguments
 
-& $docker @dockerArguments
-$mavenExitCode = $LASTEXITCODE
+$mavenExitCode = 125
+for ($attempt = 1; $attempt -le 3; $attempt++) {
+    if ($attempt -gt 1) {
+        Write-Host "A repetir o arranque do Maven Docker ($attempt/3)..." -ForegroundColor Yellow
+    }
+    & $docker @dockerArguments
+    $mavenExitCode = $LASTEXITCODE
+    if ($mavenExitCode -eq 0) { break }
+    if ($mavenExitCode -ne 125) { break }
+
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & $docker info *> $null
+    $engineStillAvailable = $LASTEXITCODE -eq 0
+    $ErrorActionPreference = $previousErrorActionPreference
+    if (-not $engineStillAvailable) {
+        throw "O Docker Desktop deixou de responder durante o arranque do Maven. Reinicie o Docker Desktop e repita o comando."
+    }
+    if ($attempt -lt 3) { Start-Sleep -Seconds 5 }
+}
 
 if ($mavenExitCode -ne 0) {
     throw "O Maven terminou com o código $mavenExitCode."

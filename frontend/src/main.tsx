@@ -165,6 +165,10 @@ function CustomersPage({ customers, loadCustomers, auth }: { customers: Customer
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
+  const [submitting, setSubmitting] = useState(false)
+  const [pendingActionId, setPendingActionId] = useState<string | null>(null)
+  const submittingRef = useRef(false)
+  const pendingActionRef = useRef<string | null>(null)
   const loadSequence = useRef(0)
   const canManage = auth.roles.some(role => role === 'ADMIN' || role === 'OPERATOR' || role === 'FRONT_DESK')
   const canAdminister = auth.roles.includes('ADMIN')
@@ -193,40 +197,49 @@ function CustomersPage({ customers, loadCustomers, auth }: { customers: Customer
   useEffect(() => { const timer = window.setTimeout(() => void loadPage(0), 300); return () => window.clearTimeout(timer) }, [search, statusFilter])
 
   function updateField<K extends keyof CustomerForm>(field: K, value: CustomerForm[K]) { setForm(current => ({ ...current, [field]: value })) }
-  function closeForm() { setFormOpen(false); setEditingId(null); setForm(emptyForm); setError('') }
+  function closeForm() { if (submittingRef.current) return; setFormOpen(false); setEditingId(null); setForm(emptyForm); setError('') }
   function create() { setEditingId(null); setForm(emptyForm); setError(''); setFormOpen(true) }
   function edit(customer: Customer) { const { id, ...values } = customer; setEditingId(id); setForm(values); setError(''); setFormOpen(true) }
 
   async function save(event: FormEvent) {
-    event.preventDefault(); setError('')
+    event.preventDefault()
+    if (submittingRef.current) return
+    const targetPage = editingId ? page : 0
+    submittingRef.current = true; setSubmitting(true); setError('')
     try {
       const response = await auth.fetch(`${customerApiUrl}/customers${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
       if (!response.ok) { setError(GENERIC_SAVE_ERROR); return }
-      closeForm(); await loadPage(editingId ? page : 0)
+      setFormOpen(false); setEditingId(null); setForm(emptyForm); await loadPage(targetPage)
     } catch {
       setError(GENERIC_SAVE_ERROR)
-    }
+    } finally { submittingRef.current = false; setSubmitting(false) }
   }
 
   async function toggleActive(customer: Customer) {
+    if (pendingActionRef.current) return
     const action = customer.active ? 'inativar' : 'ativar'
     if (!window.confirm(`Pretende ${action} o cliente ${customer.shippingName}?`)) return
+    pendingActionRef.current = customer.id; setPendingActionId(customer.id)
     setError('')
     try {
       const response = await auth.fetch(`${customerApiUrl}/customers/${encodeURIComponent(customer.id)}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !customer.active }) })
       if (!response.ok) throw new Error('Customer status update failed')
       await loadPage(page)
     } catch { setError('Não foi possível alterar o estado do cliente. Tente novamente.') }
+    finally { pendingActionRef.current = null; setPendingActionId(null) }
   }
 
   async function deleteCustomer(customer: Customer) {
+    if (pendingActionRef.current) return
     if (!window.confirm(`Pretende eliminar definitivamente o cliente ${customer.shippingName}?`)) return
+    pendingActionRef.current = customer.id; setPendingActionId(customer.id)
     setError('')
     try {
       const response = await auth.fetch(`${customerApiUrl}/customers/${encodeURIComponent(customer.id)}`, { method: 'DELETE' })
       if (!response.ok) throw new Error('Customer deletion failed')
       await loadPage(page)
     } catch { setError('Não foi possível eliminar o cliente. Tente novamente.') }
+    finally { pendingActionRef.current = null; setPendingActionId(null) }
   }
 
   async function validateVat(request: VatValidationRequest): Promise<VatValidationResult> {
@@ -260,12 +273,12 @@ function CustomersPage({ customers, loadCustomers, auth }: { customers: Customer
       </div>
       {error && !formOpen && <p className="error">{error}</p>}
       {loading && customers.length === 0 ? <p>A carregar…</p> : customers.length === 0 ? <p className="empty compact-empty">Não foram encontrados clientes.</p> : <div className="table-wrap customer-table"><table><thead><tr><th>Código</th><th>Designação social</th><th>Contactos</th><th>Localidade</th><th>Agência</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
-        {customers.map(customer => { const canChange = canManage; const canUseAdminActions = canAdminister; return <tr key={customer.id}><td><strong className="customer-code">{customer.customerCode}</strong><small>{customer.agency}</small></td><td><strong>{customer.shippingName}</strong><small>NIF: {customer.vatNumber}</small></td><td><span>{customer.mobile || customer.phone || '—'}</span><small>{customer.contactEmail || 'Sem email'}</small></td><td>{customer.locality || '—'}<small>{customer.country || '—'}</small></td><td>{customer.agency === 'LTFT01' ? 'Fafe' : 'Taipas'}</td><td><span className={customer.active ? 'status-dot active' : 'status-dot'} title={customer.active ? 'Ativo' : 'Inativo'} aria-label={customer.active ? 'Ativo' : 'Inativo'} /></td><td><div className="split-action"><button className="edit-main" disabled={!canChange} title={!canManage ? 'Sem permissão para editar' : undefined} onClick={() => edit(customer)}>Editar</button><details><summary aria-label={`Mais ações para ${customer.shippingName}`}><span className="action-arrow" aria-hidden="true" /></summary><div className="action-dropdown">{canViewAccount && <button onClick={() => navigate(`/clientes/${customer.id}/conta`)}>Conta</button>}<button disabled={!canUseAdminActions} onClick={() => void toggleActive(customer)}>{customer.active ? 'Inativar cliente' : 'Ativar cliente'}</button><button disabled>Converter em prospect <small>Em preparação</small></button><button disabled>Histórico de edições <small>Em preparação</small></button><hr/><button disabled>Autorização de débito direto <small>Em preparação</small></button><hr/><button className="delete-action" disabled={!canUseAdminActions} onClick={() => void deleteCustomer(customer)}>Eliminar</button></div></details></div></td></tr> })}
+        {customers.map(customer => { const canChange = canManage; const canUseAdminActions = canAdminister; const pending = pendingActionId === customer.id; return <tr key={customer.id}><td><strong className="customer-code">{customer.customerCode}</strong><small>{customer.agency}</small></td><td><strong>{customer.shippingName}</strong><small>NIF: {customer.vatNumber}</small></td><td><span>{customer.mobile || customer.phone || '—'}</span><small>{customer.contactEmail || 'Sem email'}</small></td><td>{customer.locality || '—'}<small>{customer.country || '—'}</small></td><td>{customer.agency === 'LTFT01' ? 'Fafe' : 'Taipas'}</td><td><span className={customer.active ? 'status-dot active' : 'status-dot'} title={customer.active ? 'Ativo' : 'Inativo'} aria-label={customer.active ? 'Ativo' : 'Inativo'} /></td><td><div className="split-action"><button className="edit-main" disabled={!canChange || pendingActionId !== null} title={!canManage ? 'Sem permissão para editar' : undefined} onClick={() => edit(customer)}>{pending ? 'A processar…' : 'Editar'}</button><details><summary aria-label={`Mais ações para ${customer.shippingName}`}><span className="action-arrow" aria-hidden="true" /></summary><div className="action-dropdown">{canViewAccount && <button disabled={pendingActionId !== null} onClick={() => navigate(`/clientes/${customer.id}/conta`)}>Conta</button>}<button disabled={!canUseAdminActions || pendingActionId !== null} onClick={() => void toggleActive(customer)}>{customer.active ? 'Inativar cliente' : 'Ativar cliente'}</button><button disabled>Converter em prospect <small>Em preparação</small></button><button disabled>Histórico de edições <small>Em preparação</small></button><hr/><button disabled>Autorização de débito direto <small>Em preparação</small></button><hr/><button className="delete-action" disabled={!canUseAdminActions || pendingActionId !== null} onClick={() => void deleteCustomer(customer)}>Eliminar</button></div></details></div></td></tr> })}
       </tbody></table></div>}
       <nav className="pagination" aria-label="Paginação de clientes"><span>{pageInfo.totalElements} clientes · Página {page + 1} de {Math.max(pageInfo.totalPages, 1)}</span><div><button className="secondary" disabled={pageInfo.first} onClick={() => void loadPage(page - 1)}>Anterior</button><button className="secondary" disabled={pageInfo.last} onClick={() => void loadPage(page + 1)}>Seguinte</button></div></nav>
     </section>
-    {formOpen && <div className="overlay" onMouseDown={event => { if (event.target === event.currentTarget) closeForm() }}><aside className="partial" role="dialog" aria-modal="true" aria-labelledby="customer-form-title"><div className="partial-head"><div><h2 id="customer-form-title">{editingId ? 'Editar cliente' : 'Novo cliente'}</h2><p>Campos obrigatórios demarcados com *</p></div><button className="close" onClick={closeForm} aria-label="Fechar">×</button></div>
-      <form className="customer-form" onSubmit={save}><CustomerFormFields form={form} editing={Boolean(editingId)} update={updateField} validateVat={validateVat}/>{error && <p className="error wide">{error}</p>}<div className="actions wide"><button type="button" className="secondary" onClick={closeForm}>Cancelar</button><button type="submit">{editingId ? 'Guardar alterações' : 'Aprovar e criar cliente'}</button></div></form>
+    {formOpen && <div className="overlay" onMouseDown={event => { if (event.target === event.currentTarget) closeForm() }}><aside className="partial" role="dialog" aria-modal="true" aria-labelledby="customer-form-title"><div className="partial-head"><div><h2 id="customer-form-title">{editingId ? 'Editar cliente' : 'Novo cliente'}</h2><p>Campos obrigatórios demarcados com *</p></div><button className="close" disabled={submitting} onClick={closeForm} aria-label="Fechar">×</button></div>
+      <form className="customer-form" onSubmit={save}><CustomerFormFields form={form} editing={Boolean(editingId)} update={updateField} validateVat={validateVat}/>{error && <p className="error wide">{error}</p>}<div className="actions wide"><button type="button" className="secondary" disabled={submitting} onClick={closeForm}>Cancelar</button><button type="submit" disabled={submitting}>{submitting ? 'A guardar…' : editingId ? 'Guardar alterações' : 'Aprovar e criar cliente'}</button></div></form>
     </aside></div>}
   </main>
 }
@@ -314,7 +327,8 @@ function App({ auth }: { auth: AuthSession }) {
   }
   const customers = apiCustomers
   const match = path.match(/^\/clientes\/([^/]+)\/conta$/)
-  const customer = match ? customers.find(item => item.id === decodeURIComponent(match[1])) : null
+  const accountCustomerId = match ? decodeURIComponent(match[1]) : null
+  const customer = accountCustomerId ? customers.find(item => item.id === accountCustomerId) : undefined
   const canUseCustomerArea = auth.roles.some(role => role === 'ADMIN' || role === 'OPERATOR' || role === 'ACCOUNTING' || role === 'FRONT_DESK')
   const canUseCustomerAccount = auth.roles.some(role => role === 'ADMIN' || role === 'ACCOUNTING')
   const isAdminUsers = path === '/admin/utilizadores'
@@ -338,7 +352,40 @@ function App({ auth }: { auth: AuthSession }) {
   const isCommercialCatalog = isOperationalServices || isOperationalServiceCreate || Boolean(operationalServiceMatch) || isServiceGroups || isBillingZones
   const commercialContent = isOperationalServices ? <OperationalServicesPage auth={auth}/> : isOperationalServiceCreate ? <OperationalServiceEditorPage auth={auth}/> : operationalServiceMatch ? <OperationalServiceEditorPage auth={auth} id={decodeURIComponent(operationalServiceMatch[1])}/> : isServiceGroups ? <ServiceGroupsPage auth={auth}/> : isBillingZones ? <BillingZonesPage auth={auth}/> : null
   const commercialWritePage = isOperationalServiceCreate
-  return <div className="app-shell"><Header auth={auth} path={path} />{isAdminUsers && auth.roles.includes('ADMIN') ? <AdminUsersPage auth={auth} onBack={() => navigate('/clientes')} /> : isPricingPlans && canViewPricing ? <PricingPlansPage auth={auth}/> : isCommercialCatalog && canUseCustomerArea && (!commercialWritePage || auth.roles.includes('ADMIN')) ? commercialContent : isAdminUsers || !canUseCustomerArea || (match && !canUseCustomerAccount) || (isCollaboratorArea && !auth.roles.includes('ADMIN')) || (isPricingPlans && !canViewPricing) || (isCommercialCatalog && commercialWritePage && !auth.roles.includes('ADMIN')) ? <main><section className="panel access-denied"><h1>Acesso não autorizado</h1><p>Não tem permissões para consultar esta área.</p></section></main> : isEntityPage ? entityContent : match && customer ? <AccountPage customer={customer} auth={auth} onBack={() => navigate('/clientes')} /> : match ? <main><button className="back-link" onClick={() => navigate('/clientes')}>← Voltar aos clientes</button><p className="empty">Cliente não encontrado.</p></main> : <CustomersPage customers={apiCustomers} loadCustomers={loadCustomers} auth={auth} />}</div>
+  return <div className="app-shell"><Header auth={auth} path={path} />{isAdminUsers && auth.roles.includes('ADMIN') ? <AdminUsersPage auth={auth} onBack={() => navigate('/clientes')} /> : isPricingPlans && canViewPricing ? <PricingPlansPage auth={auth}/> : isCommercialCatalog && canUseCustomerArea && (!commercialWritePage || auth.roles.includes('ADMIN')) ? commercialContent : isAdminUsers || !canUseCustomerArea || (match && !canUseCustomerAccount) || (isCollaboratorArea && !auth.roles.includes('ADMIN')) || (isPricingPlans && !canViewPricing) || (isCommercialCatalog && commercialWritePage && !auth.roles.includes('ADMIN')) ? <main><section className="panel access-denied"><h1>Acesso não autorizado</h1><p>Não tem permissões para consultar esta área.</p></section></main> : isEntityPage ? entityContent : accountCustomerId ? <CustomerAccountRoute customerId={accountCustomerId} initialCustomer={customer} auth={auth} /> : <CustomersPage customers={apiCustomers} loadCustomers={loadCustomers} auth={auth} />}</div>
+}
+
+function CustomerAccountRoute({ customerId, initialCustomer, auth }: { customerId: string; initialCustomer?: Customer; auth: AuthSession }) {
+  const [customer, setCustomer] = useState<Customer | null>(initialCustomer ?? null)
+  const [loading, setLoading] = useState(!initialCustomer)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (initialCustomer?.id === customerId) {
+      setCustomer(initialCustomer); setLoading(false); setError('')
+      return
+    }
+    const controller = new AbortController()
+    setLoading(true); setError('')
+    void auth.fetch(`${customerApiUrl}/customers/${encodeURIComponent(customerId)}`, { signal: controller.signal })
+      .then(response => {
+        if (response.status === 404) return null
+        if (!response.ok) throw new Error(`customer detail failed with ${response.status}`)
+        return response.json() as Promise<Customer>
+      })
+      .then(result => setCustomer(result))
+      .catch(exception => {
+        if (exception instanceof DOMException && exception.name === 'AbortError') return
+        setCustomer(null); setError(GENERIC_LOAD_ERROR)
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [auth, customerId, initialCustomer])
+
+  if (loading) return <main className="workspace-page"><p>A carregar conta do cliente…</p></main>
+  if (error) return <main className="workspace-page"><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => navigate('/clientes')}>Voltar aos clientes</button></main>
+  if (!customer) return <main className="workspace-page"><p className="empty">Cliente não encontrado.</p><button className="secondary" onClick={() => navigate('/clientes')}>Voltar aos clientes</button></main>
+  return <AccountPage customer={customer} auth={auth} onBack={() => navigate('/clientes')} />
 }
 
 function formatCurrency(value: number) { return new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(value) }

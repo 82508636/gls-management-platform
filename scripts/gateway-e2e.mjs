@@ -167,8 +167,57 @@ if (correlated.headers.get('x-correlation-id') !== correlationId) {
 }
 
 await expectStatus('/api/customers?page=0&size=1', 200, token, { method: 'HEAD' })
+const forbidden = await expectStatus('/private/e2e', 403, token)
+const forbiddenError = await forbidden.json()
+if (!forbiddenError.traceId) throw new Error('A resposta 403 do gateway não contém traceId.')
+
+const oversized = await expectStatus('/api/customers', 413, token, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ payload: 'x'.repeat(2 * 1024 * 1024 + 1) }),
+})
+const oversizedError = await oversized.json()
+if (!oversizedError.traceId) throw new Error('A resposta 413 do gateway não contém traceId.')
+
+let oversizedHeaderRejected = false
+try {
+  const oversizedHeader = await fetch(`${gatewayUrl}/api/customers?page=0&size=1`, {
+    headers: { Authorization: `Bearer ${token}`, 'X-E2E-Oversized': 'x'.repeat(17 * 1024) },
+    signal: AbortSignal.timeout(20_000),
+  })
+  oversizedHeaderRejected = oversizedHeader.status === 400 || oversizedHeader.status === 431
+  await oversizedHeader.arrayBuffer()
+} catch {
+  // Netty may reject and close the connection before an HTTP exchange is created.
+  oversizedHeaderRejected = true
+}
+if (!oversizedHeaderRejected) throw new Error('O gateway aceitou um cabeçalho superior a 16 KB.')
+
+const cachedReference = await expectStatus('/api/reference-data/account-profiles', 200, token)
+if (cachedReference.headers.get('x-platform-cache') !== 'HIT') {
+  throw new Error('A cache segura de dados de referência não devolveu HIT no segundo pedido.')
+}
+
+const limitedResponses = await Promise.all(Array.from({ length: 80 }, () =>
+  fetch(`${gatewayUrl}/api/customers?page=0&size=1`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(20_000),
+  })))
+const limitedStatuses = limitedResponses.map(response => response.status)
+await Promise.all(limitedResponses.map(response => response.arrayBuffer()))
+if (!limitedStatuses.includes(429)) {
+  throw new Error(`O rate limiting não saturou: ${JSON.stringify(Object.groupBy(limitedStatuses, String))}`)
+}
+if (limitedStatuses.some(status => status !== 200 && status !== 429)) {
+  throw new Error(`A saturação produziu estados inesperados: ${JSON.stringify(Object.groupBy(limitedStatuses, String))}`)
+}
 console.log('PASS OIDC Authorization Code + PKCE')
 console.log('PASS 401 comum com traceId')
+console.log('PASS 403 comum com traceId')
 console.log(`PASS ${routes.length} rotas autenticadas do gateway`)
 console.log('PASS X-Correlation-ID')
 console.log('PASS HEAD autenticado')
+console.log('PASS limite de payload')
+console.log('PASS limite de cabeçalhos')
+console.log('PASS cache de referências após validação JML')
+console.log('PASS saturação do rate limiting')

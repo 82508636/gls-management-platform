@@ -11,6 +11,7 @@ frontend/dist/
 work/
 .m2/
 .m2-private/
+.m2-local/
 .tools/
 .direct-jars/
 .test-deps-exploded/

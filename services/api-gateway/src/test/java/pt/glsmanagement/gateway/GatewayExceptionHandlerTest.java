@@ -59,6 +59,18 @@ class GatewayExceptionHandlerTest {
                 .doesNotContain("internal route table details");
     }
 
+    @Test
+    void reportsAnOpenCircuitAsServiceUnavailable() {
+        var exchange = exchangeWithTraceId();
+
+        StepVerifier.create(handler.handle(exchange, new CallNotPermittedException()))
+                .verifyComplete();
+
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    private static final class CallNotPermittedException extends RuntimeException { }
+
     private static MockServerWebExchange exchangeWithTraceId() {
         var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/customers"));
         exchange.getResponse().getHeaders().set(CorrelationIdFilter.HEADER, "request-123");
