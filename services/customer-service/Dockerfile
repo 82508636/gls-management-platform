@@ -1,12 +1,17 @@
 FROM maven:3.9.11-eclipse-temurin-21 AS build
 WORKDIR /workspace
+COPY pom.xml pom.xml
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -N -f pom.xml -DskipTests install
+COPY libs/platform-observability/pom.xml libs/platform-observability/pom.xml
+COPY libs/platform-observability/src libs/platform-observability/src
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f libs/platform-observability/pom.xml -DskipTests install
 COPY libs/platform-security/pom.xml libs/platform-security/pom.xml
 COPY libs/platform-security/src libs/platform-security/src
-RUN mvn -q -f libs/platform-security/pom.xml -DskipTests install
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f libs/platform-security/pom.xml -DskipTests install
 COPY services/customer-service/pom.xml services/customer-service/pom.xml
-RUN mvn -q -f services/customer-service/pom.xml -DskipTests dependency:go-offline
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f services/customer-service/pom.xml -DskipTests dependency:go-offline
 COPY services/customer-service/src services/customer-service/src
-RUN mvn -q -f services/customer-service/pom.xml -DskipTests package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f services/customer-service/pom.xml -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

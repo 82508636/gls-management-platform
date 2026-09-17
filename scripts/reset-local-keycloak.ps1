@@ -7,6 +7,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$composeArguments = @(
+    "compose",
+    "--file", (Join-Path $repositoryRoot "compose.yaml"),
+    "--file", (Join-Path $repositoryRoot "compose.dev.yaml")
+)
 Set-Location -LiteralPath $repositoryRoot
 
 function Get-LocalSetting([string]$Name, [string]$DefaultValue) {
@@ -40,7 +45,7 @@ function Wait-Keycloak([int]$TimeoutSeconds = 180) {
         }
     } while ((Get-Date) -lt $deadline)
 
-    throw "O Keycloak não ficou disponível dentro de $TimeoutSeconds segundos. Consulte: docker compose logs keycloak"
+    throw "O Keycloak não ficou disponível dentro de $TimeoutSeconds segundos. Consulte: .\scripts\compose-dev.cmd logs keycloak"
 }
 
 function Find-KeycloakUser([hashtable]$Headers, [string]$Username, [int]$Attempts = 10) {
@@ -73,13 +78,16 @@ function Get-KeycloakAdminHeaders([string]$Username, [string]$Password) {
 if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot "compose.yaml"))) {
     throw "compose.yaml não encontrado na raiz do repositório."
 }
+if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot ".env"))) {
+    throw "O ficheiro .env não existe. Execute .\scripts\init-local-env.cmd antes de repor o Keycloak."
+}
 
 & docker info *> $null
 if ($LASTEXITCODE -ne 0) {
     throw "O Docker Engine não está acessível. Inicie o Docker Desktop e execute este script no PowerShell do utilizador Windows."
 }
 
-$composeConfig = (& docker compose config --format json 2>$null | Out-String | ConvertFrom-Json)
+$composeConfig = (& docker @composeArguments config --format json 2>$null | Out-String | ConvertFrom-Json)
 $projectName = $composeConfig.name
 if ([string]::IsNullOrWhiteSpace($projectName)) {
     throw "Não foi possível determinar o nome do projeto Docker Compose."
@@ -99,8 +107,8 @@ if ($volumeExists) {
     }
 
     Write-Host "A remover exclusivamente o volume local do Keycloak: $keycloakVolume" -ForegroundColor Yellow
-    & docker compose stop keycloak
-    & docker compose rm --force keycloak
+    & docker @composeArguments stop keycloak
+    & docker @composeArguments rm --force keycloak
     & docker volume rm $keycloakVolume
     if ($LASTEXITCODE -ne 0) {
         throw "Não foi possível remover o volume $keycloakVolume."
@@ -109,14 +117,17 @@ if ($volumeExists) {
     Write-Host "Não existe volume anterior do Keycloak; será criado um novo." -ForegroundColor Yellow
 }
 
-& docker compose up --detach keycloak
+& docker @composeArguments up --detach keycloak
 if ($LASTEXITCODE -ne 0) {
     throw "Não foi possível iniciar o Keycloak."
 }
 Wait-Keycloak
 
 $bootstrapUsername = Get-LocalSetting "KEYCLOAK_ADMIN" "admin"
-$bootstrapPassword = Get-LocalSetting "KEYCLOAK_ADMIN_PASSWORD" "admin_local"
+$bootstrapPassword = Get-LocalSetting "KEYCLOAK_ADMIN_PASSWORD" ""
+if ([string]::IsNullOrWhiteSpace($bootstrapPassword)) {
+    throw "KEYCLOAK_ADMIN_PASSWORD não está definido. Execute .\scripts\init-local-env.cmd."
+}
 
 if (-not $PlatformAdminPassword) {
     $PlatformAdminPassword = Read-Host "Password para o novo administrador da plataforma '$PlatformAdminUsername'" -AsSecureString
@@ -174,6 +185,6 @@ Invoke-RestMethod -Method Post -Headers $headers `
     -ContentType "application/json" -Body (ConvertTo-Json -InputObject @($adminRole) -Depth 10) | Out-Null
 
 Write-Host "Keycloak recriado com sucesso." -ForegroundColor Green
-Write-Host "PostgreSQL preservado: o volume postgres-data não foi alterado."
+Write-Host "Bases PostgreSQL dos microserviços preservadas."
 Write-Host "Novo administrador da plataforma: $PlatformAdminUsername"
 Write-Host "Perfis confirmados: $($requiredRoles -join ', ')"

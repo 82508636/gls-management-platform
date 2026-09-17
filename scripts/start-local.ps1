@@ -1,9 +1,16 @@
 [CmdletBinding()]
-param()
+param(
+    [switch]$SkipBuild
+)
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $runtimeDirectory = Join-Path $repositoryRoot "work\runtime"
+$composeArguments = @(
+    "compose",
+    "--file", (Join-Path $repositoryRoot "compose.yaml"),
+    "--file", (Join-Path $repositoryRoot "compose.dev.yaml")
+)
 New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
 Set-Location -LiteralPath $repositoryRoot
 
@@ -49,21 +56,23 @@ function Test-Http([string]$Url) {
     }
 }
 
-function Test-Microservices {
-    $healthUrls = @(
-        "http://localhost:8081/actuator/health",
-        "http://localhost:8082/actuator/health",
-        "http://localhost:8083/actuator/health",
-        "http://localhost:8084/actuator/health",
-        "http://localhost:8085/actuator/health",
-        "http://localhost:8086/actuator/health"
-    )
-    foreach ($healthUrl in $healthUrls) {
-        if (-not (Test-Http $healthUrl)) {
-            return $false
+function Build-LocalServices {
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        Write-Host "A construir os serviços (tentativa $attempt de 2)..." -ForegroundColor Cyan
+        & docker @composeArguments build --with-dependencies api-gateway
+        if ($LASTEXITCODE -eq 0) {
+            return
+        }
+        if ($attempt -lt 2) {
+            Write-Host "O build falhou, possivelmente por uma interrupção transitória de rede. A repetir com a cache Maven preservada..." -ForegroundColor Yellow
+            Start-Sleep -Seconds 3
         }
     }
-    return $true
+    throw "Não foi possível construir os microserviços após duas tentativas. Confirme a ligação do Docker a repo.maven.apache.org."
+}
+
+if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot ".env"))) {
+    throw "O ficheiro .env não existe. Execute .\scripts\init-local-env.cmd antes do primeiro arranque."
 }
 
 Import-LocalEnvironment
@@ -77,59 +86,27 @@ if ($dockerInfoExitCode -ne 0) {
     throw "O Docker Engine não está acessível. Execute este script no PowerShell do utilizador Windows com o Docker Desktop ativo."
 }
 
-Write-Host "A iniciar PostgreSQL e Keycloak..." -ForegroundColor Cyan
-& docker compose up --detach postgres keycloak
+if ([string]::IsNullOrWhiteSpace($env:COMPOSE_PARALLEL_LIMIT)) {
+    $env:COMPOSE_PARALLEL_LIMIT = "2"
+}
+if (-not $SkipBuild) {
+    Build-LocalServices
+}
+
+Write-Host "A iniciar Keycloak..." -ForegroundColor Cyan
+& docker @composeArguments up --detach keycloak
 if ($LASTEXITCODE -ne 0) {
-    throw "Não foi possível iniciar PostgreSQL e Keycloak."
+    throw "Não foi possível iniciar o Keycloak."
 }
 Wait-Http "Keycloak" "http://localhost:8180/realms/ltft/.well-known/openid-configuration"
 
-if (-not (Test-Http "http://localhost:8080/actuator/health")) {
-    $localJava = Join-Path $repositoryRoot ".tools\jdk-21"
-    if (Test-Path -LiteralPath $localJava) {
-        $env:JAVA_HOME = (Resolve-Path -LiteralPath $localJava).Path
-        $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-    }
-
-    $localMaven = Join-Path $repositoryRoot ".tools\maven\bin\mvn.cmd"
-    $maven = if (Test-Path -LiteralPath $localMaven) {
-        (Resolve-Path -LiteralPath $localMaven).Path
-    } else {
-        (Get-Command mvn.cmd -ErrorAction Stop).Source
-    }
-
-    Write-Host "A iniciar backend..." -ForegroundColor Cyan
-    $backendProcess = Start-Process -FilePath $maven `
-        -ArgumentList @("-f", "backend\pom.xml", "spring-boot:run") `
-        -WorkingDirectory $repositoryRoot -WindowStyle Hidden -PassThru `
-        -RedirectStandardOutput (Join-Path $runtimeDirectory "backend.out.log") `
-        -RedirectStandardError (Join-Path $runtimeDirectory "backend.err.log")
-    Set-Content -LiteralPath (Join-Path $runtimeDirectory "backend.pid") -Value $backendProcess.Id
-}
-Wait-Http "Backend" "http://localhost:8080/actuator/health"
-
 Write-Host "A iniciar microserviços e API Gateway..." -ForegroundColor Cyan
-& docker compose up --detach --build --wait api-gateway
+& docker @composeArguments up --detach --wait api-gateway
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "O Docker assinalou um health check tardio. A confirmar diretamente os microserviços..." -ForegroundColor Yellow
-    $microservicesDeadline = (Get-Date).AddSeconds(60)
-    do {
-        if (Test-Microservices) {
-            Write-Host "Os microserviços estão disponíveis. A iniciar o API Gateway..." -ForegroundColor Green
-            & docker compose up --detach --no-deps api-gateway
-            if ($LASTEXITCODE -ne 0) {
-                throw "Os microserviços estão disponíveis, mas não foi possível iniciar o API Gateway."
-            }
-            break
-        }
-        Start-Sleep -Seconds 3
-    } while ((Get-Date) -lt $microservicesDeadline)
-
-    if (-not (Test-Microservices)) {
-        throw "Não foi possível iniciar os microserviços e o API Gateway. Consulte 'docker compose logs'."
-    }
+    & docker @composeArguments ps --all
+    throw "Não foi possível iniciar os microserviços e o API Gateway. Consulte '.\scripts\compose-dev.cmd logs'."
 }
-Wait-Http "API Gateway" "http://localhost:8090/actuator/health"
+Wait-Http "API Gateway" "http://localhost:8090/readyz"
 
 if (-not (Test-Http "http://localhost:5173")) {
     $frontendDirectory = Join-Path $repositoryRoot "frontend"
@@ -161,8 +138,7 @@ Wait-Http "Frontend" "http://localhost:5173"
 Write-Host "" 
 Write-Host "LTFT Comand Center está operacional." -ForegroundColor Green
 Write-Host "Frontend:  http://localhost:5173"
-Write-Host "Gateway:   http://localhost:8090/actuator/health"
-Write-Host "Backend:   http://localhost:8080/actuator/health"
+Write-Host "Gateway:   http://localhost:8090/readyz"
 Write-Host "Keycloak:  http://localhost:8180/admin"
 Write-Host "Logs:      $runtimeDirectory"
-& docker compose ps
+& docker @composeArguments ps

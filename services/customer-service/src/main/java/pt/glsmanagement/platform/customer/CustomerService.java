@@ -44,6 +44,12 @@ public class CustomerService {
     public CustomerResponse get(UUID id) { return CustomerResponse.from(find(id)); }
 
     @Transactional(readOnly = true)
+    public CustomerShipmentSnapshot shipmentSnapshot(UUID id) {
+        var customer = find(id);
+        return new CustomerShipmentSnapshot(customer.customerCode(), customer.shippingName());
+    }
+
+    @Transactional(readOnly = true)
     public boolean allExist(Set<UUID> ids) {
         return ids.isEmpty() || repository.countByIdIn(ids) == ids.size();
     }

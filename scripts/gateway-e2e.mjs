@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { verifyCorrelation } from './correlation-e2e.mjs'
 
 const keycloakUrl = process.env.KEYCLOAK_BASE_URL ?? 'http://localhost:8180'
 const gatewayUrl = process.env.GATEWAY_BASE_URL ?? 'http://localhost:8090'
-const catalogUrl = process.env.CATALOG_BASE_URL ?? 'http://localhost:8085'
 const realm = process.env.KEYCLOAK_REALM ?? 'ltft'
 const clientId = process.env.OIDC_CLIENT_ID ?? 'ltft-web'
 const redirectUri = process.env.OIDC_REDIRECT_URI ?? 'http://localhost:5173/'
@@ -124,6 +124,12 @@ const anonymousError = await anonymous.json()
 if (!anonymousError.traceId) throw new Error('A resposta 401 do gateway não contém traceId.')
 
 const token = await accessToken()
+if (process.env.E2E_CORRELATION_LOGS === 'true') {
+  await verifyCorrelation({ gatewayUrl, token, secrets: [password] })
+}
+for (const path of ['/actuator/prometheus', '/actuator/env']) {
+  await expectStatus(path, 403, token)
+}
 const tokenClaims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
 console.log(`TOKEN issuer=${tokenClaims.iss} roles=${(tokenClaims.realm_access?.roles ?? []).join(',')}`)
 const allRoutes = [
@@ -143,20 +149,36 @@ const routes = routeFilter?.length ? allRoutes.filter(route => routeFilter.inclu
 
 for (const route of routes) {
   console.log(`TEST GET ${route}`)
-  try {
-    await expectStatus(route, 200, token)
-  } catch (error) {
-    if (route.startsWith('/api/operational-services')) {
-      const direct = await fetch(`${catalogUrl}${route}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(20_000),
-      })
-      console.error(`DIAGNOSTIC direct catalog status=${direct.status} body=${await direct.text()}`)
-    }
-    throw error
-  }
+  await expectStatus(route, 200, token)
   console.log(`PASS GET ${route}`)
 }
+
+console.log('TEST POST /api/vat-validations')
+const browserOrigin = new URL(redirectUri).origin
+const vatPreflight = await expectStatus('/api/vat-validations', 200, undefined, {
+  method: 'OPTIONS',
+  headers: {
+    Origin: browserOrigin,
+    'Access-Control-Request-Method': 'POST',
+    'Access-Control-Request-Headers': 'authorization,content-type',
+  },
+})
+if (vatPreflight.headers.get('access-control-allow-origin') !== browserOrigin) {
+  throw new Error('O preflight VIES não autorizou a origem do frontend.')
+}
+const vatValidation = await expectStatus('/api/vat-validations', 200, token, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Origin: browserOrigin },
+  body: JSON.stringify({ countryCode: 'PT', vatNumber: '500225680', subjectType: 'COMPANY' }),
+})
+if (vatValidation.headers.get('access-control-allow-origin') !== browserOrigin) {
+  throw new Error(`Resposta VIES bloqueada por CORS: Access-Control-Allow-Origin=${vatValidation.headers.get('access-control-allow-origin')}`)
+}
+const vatValidationBody = await vatValidation.json()
+if (!['VALID', 'NOT_VALID', 'UNAVAILABLE'].includes(vatValidationBody.viesStatus)) {
+  throw new Error(`A validação VIES devolveu um estado inesperado: ${JSON.stringify(vatValidationBody)}`)
+}
+console.log(`PASS POST /api/vat-validations (${vatValidationBody.viesStatus})`)
 
 const correlationId = `e2e-${randomBytes(12).toString('hex')}`
 const correlated = await expectStatus('/api/customers?page=0&size=1', 200, token, {

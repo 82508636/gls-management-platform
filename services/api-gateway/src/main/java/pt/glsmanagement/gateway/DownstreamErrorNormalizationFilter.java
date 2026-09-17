@@ -34,6 +34,7 @@ final class DownstreamErrorNormalizationFilter implements GlobalFilter, Ordered 
                         .doOnNext(DataBufferUtils::release)
                         .then(Mono.defer(() -> {
                             getDelegate().getHeaders().remove("Content-Length");
+                            restoreCorrelation(exchange, getDelegate());
                             return responseWriter.write(getDelegate(), status,
                                     GatewayErrorResponseWriter.messageFor(status));
                         }));
@@ -49,6 +50,7 @@ final class DownstreamErrorNormalizationFilter implements GlobalFilter, Ordered 
                 HttpStatusCode status = getStatusCode();
                 if (status == null || status.value() < 400) return super.setComplete();
                 getDelegate().getHeaders().remove("Content-Length");
+                restoreCorrelation(exchange, getDelegate());
                 return responseWriter.write(getDelegate(), status,
                         GatewayErrorResponseWriter.messageFor(status));
             }
@@ -59,5 +61,10 @@ final class DownstreamErrorNormalizationFilter implements GlobalFilter, Ordered 
     @Override
     public int getOrder() {
         return -1;
+    }
+
+    private static void restoreCorrelation(ServerWebExchange exchange, ServerHttpResponse response) {
+        String id = exchange.getAttribute(pt.glsmanagement.observability.CorrelationId.ATTRIBUTE);
+        if (id != null) response.getHeaders().set(CorrelationIdFilter.HEADER, id);
     }
 }

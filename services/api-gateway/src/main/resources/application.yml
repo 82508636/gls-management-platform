@@ -18,6 +18,11 @@ spring:
         webflux:
           default-filters:
             - SecureHeaders
+            # Gateway and servlet services both apply CORS. Browsers require one origin.
+            - name: DedupeResponseHeader
+              args:
+                name: Access-Control-Allow-Origin Access-Control-Allow-Credentials
+                strategy: RETAIN_FIRST
             - name: RequestSize
               args:
                 maxSize: ${GATEWAY_MAX_REQUEST_SIZE:2MB}
@@ -36,27 +41,31 @@ spring:
             compression: true
           metrics:
             enabled: true
+            path-tags:
+              enabled: false
           routes:
-            - id: legacy-customer-services
+            - id: shipment-customer-services
               order: -100
-              uri: ${LEGACY_BACKEND_URL:http://localhost:8080}
+              uri: ${SHIPMENT_SERVICE_URL:http://localhost:8087}
               predicates:
                 - Path=/api/customers/*/services
               filters:
                 - name: CircuitBreaker
-                  args: { name: legacyCustomerServices }
-            - id: legacy-shipments
+                  args: { name: shipmentService }
+            - id: shipment-service
               order: -90
-              uri: ${LEGACY_BACKEND_URL:http://localhost:8080}
+              uri: ${SHIPMENT_SERVICE_URL:http://localhost:8087}
               predicates:
                 - Path=/api/shipments/**
               filters:
                 - name: CircuitBreaker
-                  args: { name: legacyShipments }
+                  args: { name: shipmentService }
             - id: customer-service
               uri: ${CUSTOMER_SERVICE_URL:http://localhost:8082}
               predicates:
                 - Path=/api/customers/**,/api/recipients/**,/api/vat-validations/**
+              metadata:
+                response-timeout: 18000
               filters:
                 - name: CircuitBreaker
                   args: { name: customerService }
@@ -106,10 +115,26 @@ server:
   max-http-request-header-size: ${GATEWAY_MAX_HEADER_SIZE:16KB}
 
 management:
+  server:
+    port: 9090
+  endpoint:
+    health:
+      probes:
+        enabled: true
+        add-additional-paths: true
+      group:
+        readiness:
+          include: readinessState,redis
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        http.server.requests: 100ms,500ms,1s,5s
 
 app:
   cors:
@@ -117,7 +142,18 @@ app:
   identity-validation:
     enabled: ${GATEWAY_IDENTITY_VALIDATION_ENABLED:true}
     base-url: ${IDENTITY_SERVICE_URL:http://localhost:8084}
-    timeout: ${GATEWAY_IDENTITY_TIMEOUT:2s}
+    timeout: ${GATEWAY_IDENTITY_TIMEOUT:5s}
   reference-cache:
     ttl: ${GATEWAY_REFERENCE_CACHE_TTL:30s}
     max-entries: ${GATEWAY_REFERENCE_CACHE_MAX_ENTRIES:256}
+
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: ${GATEWAY_CIRCUIT_BREAKER_TIMEOUT:8s}
+        cancelRunningFuture: true
+    instances:
+      customerService:
+        timeoutDuration: ${GATEWAY_CUSTOMER_CIRCUIT_BREAKER_TIMEOUT:18s}
+        cancelRunningFuture: true

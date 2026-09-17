@@ -1,0 +1,50 @@
+groups:
+  - name: ltft-platform
+    interval: 30s
+    rules:
+      - alert: LTFTServiceDown
+        expr: up{job="ltft-services"} == 0
+        for: @DOWN_FOR@
+        labels: {severity: critical}
+        annotations:
+          summary: 'Serviço {{ $labels.service }} indisponível'
+          description: 'Verificar estado do contentor, healthcheck, DNS e endpoint interno de métricas.'
+      - alert: LTFTHighErrorRate
+        expr: |
+          (sum by(service)(rate(http_server_requests_seconds_count{job="ltft-services",uri=~"/api/.*",status=~"5.."}[5m]))
+          / sum by(service)(rate(http_server_requests_seconds_count{job="ltft-services",uri=~"/api/.*"}[5m]))) > @ERROR@
+          and on(service) sum by(service)(rate(http_server_requests_seconds_count{job="ltft-services",uri=~"/api/.*"}[5m])) >= @RATE@
+        for: @FOR@
+        labels: {severity: warning}
+        annotations:
+          summary: 'Erros elevados em {{ $labels.service }}'
+          description: 'Consultar logs pelo traceId e os painéis JML/VIES; verificar dependências e ligações SQL.'
+      - alert: LTFTHighLatency
+        expr: |
+          histogram_quantile(0.95, sum by(service,le)(rate(http_server_requests_seconds_bucket{job="ltft-services",uri=~"/api/.*"}[5m]))) > @LATENCY@
+          and on(service) sum by(service)(rate(http_server_requests_seconds_count{job="ltft-services",uri=~"/api/.*"}[5m])) >= @RATE@
+        for: @FOR@
+        labels: {severity: warning}
+        annotations:
+          summary: 'Latência p95 elevada em {{ $labels.service }}'
+          description: 'Verificar pools SQL, GC e duração JML/VIES. p95 é estimado a partir dos buckets HTTP disponíveis.'
+      - alert: LTFTHighHeap
+        expr: |
+          (sum by(service)(jvm_memory_used_bytes{job="ltft-services",area="heap"})
+          / sum by(service)(jvm_memory_max_bytes{job="ltft-services",area="heap"})) > @MEMORY@
+          and on(service) sum by(service)(jvm_memory_max_bytes{job="ltft-services",area="heap"}) > 0
+        for: @FOR@
+        labels: {severity: warning}
+        annotations:
+          summary: 'Pressão de heap em {{ $labels.service }}'
+          description: 'Verificar GC, carga e limite Xmx. Heap não corresponde à memória total do contentor.'
+      - alert: LTFTHighMetaspace
+        expr: |
+          (jvm_memory_used_bytes{job="ltft-services",id="Metaspace"}
+          / jvm_memory_max_bytes{job="ltft-services",id="Metaspace"}) > @MEMORY@
+          and jvm_memory_max_bytes{job="ltft-services",id="Metaspace"} > 0
+        for: @FOR@
+        labels: {severity: warning}
+        annotations:
+          summary: 'Pressão de Metaspace em {{ $labels.service }}'
+          description: 'Verificar classes carregadas e MaxMetaspaceSize; não aumentar Xmx para resolver Metaspace.'

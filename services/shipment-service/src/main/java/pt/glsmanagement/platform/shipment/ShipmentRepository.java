@@ -1,0 +1,10 @@
+package pt.glsmanagement.platform.shipment;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.UUID;
+
+interface ShipmentRepository extends JpaRepository<Shipment, UUID> {
+    List<Shipment> findByCustomerIdOrderByShipmentDateDescCreatedAtDesc(UUID customerId);
+}

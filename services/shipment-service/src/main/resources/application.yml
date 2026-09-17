@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: shipment-service
+  datasource:
+    url: ${SHIPMENT_DATABASE_URL:jdbc:postgresql://localhost:5439/shipment}
+    username: ${SHIPMENT_DATABASE_USERNAME:shipment}
+    password: ${SHIPMENT_DATABASE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/ltft}
+          jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:8180/realms/ltft/protocol/openid-connect/certs}
+
+server:
+  port: ${SHIPMENT_SERVICE_PORT:8087}
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        http.server.requests: 100ms,500ms,1s,5s
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+ltft:
+  security:
+    identity:
+      base-url: ${IDENTITY_SERVICE_URL:http://localhost:8084}
+  integrations:
+    customer:
+      base-url: ${CUSTOMER_SERVICE_URL:http://localhost:8082}
+    pricing:
+      base-url: ${PRICING_SERVICE_URL:http://localhost:8086}
+    connect-timeout: ${SERVICE_CONNECT_TIMEOUT:2s}
+    read-timeout: ${SERVICE_READ_TIMEOUT:5s}
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"

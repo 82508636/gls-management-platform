@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 
 @Component
 final class GatewayErrorResponseWriter {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GatewayErrorResponseWriter.class);
     private final ObjectMapper objectMapper;
 
     GatewayErrorResponseWriter(ObjectMapper objectMapper) {
@@ -32,6 +33,7 @@ final class GatewayErrorResponseWriter {
         String traceId = response.getHeaders().getFirst(CorrelationIdFilter.HEADER);
         if (traceId != null) {
             body.put("traceId", traceId);
+            LOG.info("request.error traceId={} status={}", traceId, status.value());
         }
         try {
             byte[] bytes = objectMapper.writeValueAsString(body).getBytes(StandardCharsets.UTF_8);

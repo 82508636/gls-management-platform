@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${CUSTOMER_DATABASE_URL:jdbc:postgresql://localhost:5434/customer}
     username: ${CUSTOMER_DATABASE_USERNAME:customer}
-    password: ${CUSTOMER_DATABASE_PASSWORD:customer_local}
+    password: ${CUSTOMER_DATABASE_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:
@@ -30,7 +30,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        http.server.requests: 100ms,500ms,1s,5s
 
 app:
   cors:
@@ -48,3 +54,6 @@ ltft:
       max-concurrent-requests: ${VIES_MAX_CONCURRENT_REQUESTS:4}
       max-attempts: ${VIES_MAX_ATTEMPTS:3}
       retry-delay: ${VIES_RETRY_DELAY:250ms}
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"

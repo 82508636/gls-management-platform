@@ -44,6 +44,9 @@ public class SecurityConfig {
                                 objectMapper, response, HttpStatus.FORBIDDEN,
                                 "Não tem permissão para realizar esta operação.")))
                 .authorizeHttpRequests(authorize -> authorize
+                        // This service port is internal-only in Compose; never routed by the Gateway.
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
@@ -54,6 +57,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/vat-validations")
                                 .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .requestMatchers(HttpMethod.POST, "/internal/v1/customers/existence").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/customers/*/shipment-snapshot")
+                                .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/recipients/register")
+                                .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .requestMatchers(HttpMethod.POST, "/api/customers")
                                 .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .requestMatchers(HttpMethod.PUT, "/api/customers/**")

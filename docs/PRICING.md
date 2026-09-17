@@ -68,19 +68,12 @@ para a tabela ou rota devolvem o erro funcional de validação.
 O envio guarda os UUIDs da tabela e da rota e um snapshot com código, versão, designação, pesos, tarifa base,
 combustível, subtotal, IVA, total e moeda. Alterações posteriores à tabela não alteram o histórico comercial do envio.
 
-## Migração e corte
+## Corte da base legada
 
-`tools/pricing-data-migrator` copia tabelas, rotas e escalões do backend legado numa única transação. O utilitário:
-
-- bloqueia a execução concorrente no destino;
-- recusa uma base de destino que já contenha dados;
-- preserva todos os UUIDs e campos de auditoria;
-- compara contagens e conjuntos de IDs antes do `commit`;
-- executa `rollback` integral se alguma verificação falhar.
-
-Na migração local foram reconciliadas 1 tabela, 16 rotas e 56 escalões. As tabelas legadas permanecem temporariamente
-para preservar as chaves e os envios existentes durante a transição; o frontend e as novas cotações já usam a porta
-`8086`. A remoção física só deve ocorrer depois da extração de Envios e de uma janela de observação sem divergências.
+O `pricing-service`, na porta `8086`, é a única origem de tabelas, rotas, escalões e cotações. O antigo migrador foi
+retirado do reactor Maven e do caminho de execução; a aplicação não lê nem escreve tabelas de preços na base
+`gls_management`. O `shipment-service` consome cotações por HTTP autenticado e guarda o respetivo snapshot comercial
+na sua base PostgreSQL própria. Por decisão de produto, os dados antigos não são importados.
 
 ## Configuração inicial
 

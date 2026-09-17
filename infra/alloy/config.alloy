@@ -1,0 +1,69 @@
+// Only this Compose project and the eight application services.
+discovery.docker "ltft" {
+  host = "tcp://log-socket-proxy:2375"
+  refresh_interval = "30s"
+  filter {
+    name = "label"
+    values = ["com.docker.compose.project=" + sys.env("COMPOSE_PROJECT")]
+  }
+}
+discovery.relabel "ltft" {
+  targets = discovery.docker.ltft.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex = "(api-gateway|customer-service|identity-service|pickup-service|workforce-service|catalog-service|pricing-service|shipment-service)"
+    action = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label = "service"
+  }
+}
+loki.source.docker "ltft" {
+  host = "tcp://log-socket-proxy:2375"
+  targets = discovery.relabel.ltft.output
+  forward_to = [loki.process.safe.receiver]
+}
+// Allowlist only the structured, reviewed correlation events. Do not centralize
+// arbitrary exception messages, request bodies, SQL, tokens or startup output.
+loki.process "safe" {
+  stage.match {
+    selector = "{service=~\".+\"} !~ \"(request.completed|internal.response) traceId=\""
+    action = "drop"
+  }
+  stage.regex {
+    expression = "(?P<level>TRACE|DEBUG|INFO|WARN|ERROR)"
+  }
+  stage.labels {
+    values = {level = ""}
+  }
+  // Reconstruct only bounded safe fields, excluding any trailing message.
+  stage.regex {
+    expression = "(?P<safe>(request\\.completed traceId=[A-Za-z0-9._:-]{1,100} scope=(api|internal) method=[A-Z]+ status=[0-9]{1,3} durationMs=[0-9]+ (error|signal)=[A-Za-z0-9_$]+|internal\\.response traceId=[A-Za-z0-9._:-]{1,100} target=[a-z-]{1,40} status=[0-9]{1,3} durationMs=[0-9]+ error=[A-Za-z0-9_$]+))$"
+  }
+  stage.template {
+    source = "safe"
+    template = "{{ if .Value }}{{ .Value }}{{ else }}discarded{{ end }}"
+  }
+  stage.output {
+    source = "safe"
+  }
+  stage.drop {
+    expression = "^discarded$"
+  }
+  stage.label_keep {
+    values = ["service", "level"]
+  }
+  forward_to = [loki.write.local.receiver]
+}
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+    batch_size = "64KiB"
+    batch_wait = "2s"
+    remote_timeout = "5s"
+    min_backoff_period = "1s"
+    max_backoff_period = "5s"
+    max_backoff_retries = 3
+  }
+}

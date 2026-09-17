@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${CATALOG_DATABASE_URL:jdbc:postgresql://localhost:5437/catalog}
     username: ${CATALOG_DATABASE_USERNAME:catalog}
-    password: ${CATALOG_DATABASE_PASSWORD:catalog_local}
+    password: ${CATALOG_DATABASE_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:
@@ -30,7 +30,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        http.server.requests: 100ms,500ms,1s,5s
 
 app:
   cors:
@@ -45,3 +51,6 @@ ltft:
       base-url: ${CUSTOMER_SERVICE_URL:http://localhost:8082}
       connect-timeout: ${CUSTOMER_SERVICE_CONNECT_TIMEOUT:2s}
       read-timeout: ${CUSTOMER_SERVICE_READ_TIMEOUT:5s}
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"

@@ -3,6 +3,7 @@ package pt.glsmanagement.gateway;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,7 @@ import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
@@ -24,7 +26,8 @@ class SecurityConfig {
     SecurityWebFilterChain securityWebFilterChain(
             ServerHttpSecurity http,
             ServerAuthenticationEntryPoint authenticationEntryPoint,
-            ServerAccessDeniedHandler accessDeniedHandler) {
+            ServerAccessDeniedHandler accessDeniedHandler,
+            Environment environment) {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .requestCache(ServerHttpSecurity.RequestCacheSpec::disable)
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
@@ -33,8 +36,22 @@ class SecurityConfig {
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeExchange(authorize -> authorize
+                        .matchers(exchange -> {
+                            var local = exchange.getRequest().getLocalAddress();
+                            int managementPort = environment.getProperty("local.management.port", Integer.class,
+                                    environment.getProperty("management.server.port", Integer.class, 9090));
+                            int applicationPort = environment.getProperty("local.server.port", Integer.class,
+                                    environment.getProperty("server.port", Integer.class, 8090));
+                            var method = exchange.getRequest().getMethod();
+                            boolean scrape = local != null && local.getPort() == managementPort
+                                    && managementPort != applicationPort
+                                    && "/actuator/prometheus".equals(exchange.getRequest().getPath().value())
+                                    && (method == HttpMethod.GET || method == HttpMethod.HEAD);
+                            return scrape ? ServerWebExchangeMatcher.MatchResult.match()
+                                    : ServerWebExchangeMatcher.MatchResult.notMatch();
+                        }).permitAll()
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .pathMatchers("/actuator/health", "/actuator/info", "/error").permitAll()
+                        .pathMatchers("/actuator/health", "/actuator/info", "/livez", "/readyz", "/error").permitAll()
                         .pathMatchers("/api/**").authenticated()
                         .anyExchange().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))

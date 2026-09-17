@@ -1,0 +1,31 @@
+# Stable Compose DNS names, deliberately not ephemeral IPs or Docker socket discovery.
+# Static targets stay present (up=0) even when a container or its DNS name disappears.
+scrape_configs:
+  - job_name: ltft-services
+    metrics_path: /actuator/prometheus
+    sample_limit: 10000
+    body_size_limit: 5MB
+    label_limit: 40
+    label_value_length_limit: 256
+    static_configs:
+      - targets: ['api-gateway:9090']
+        labels: { service: api-gateway }
+      - targets: ['pickup-service:8081']
+        labels: { service: pickup-service }
+      - targets: ['customer-service:8082']
+        labels: { service: customer-service }
+      - targets: ['workforce-service:8083']
+        labels: { service: workforce-service }
+      - targets: ['identity-service:8084']
+        labels: { service: identity-service }
+      - targets: ['catalog-service:8085']
+        labels: { service: catalog-service }
+      - targets: ['pricing-service:8086']
+        labels: { service: pricing-service }
+      - targets: ['shipment-service:8087']
+        labels: { service: shipment-service }
+  - job_name: prometheus
+    sample_limit: 10000
+    body_size_limit: 5MB
+    static_configs:
+      - targets: ['localhost:9090']

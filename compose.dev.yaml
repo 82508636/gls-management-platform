@@ -1,0 +1,101 @@
+name: gls-management-platform
+
+x-dev-postgres: &dev-postgres
+  cpus: "${DEV_POSTGRES_CPUS:-0.20}"
+  mem_limit: "${DEV_POSTGRES_MEMORY:-192m}"
+  mem_reservation: "${DEV_POSTGRES_MEMORY_RESERVATION:-96m}"
+  command:
+    - postgres
+    - -c
+    - shared_buffers=32MB
+    - -c
+    - max_connections=30
+    - -c
+    - work_mem=2MB
+    - -c
+    - maintenance_work_mem=32MB
+
+x-dev-spring-service: &dev-spring-service
+  cpus: "${DEV_SERVICE_CPUS:-0.50}"
+  mem_limit: "${DEV_SERVICE_MEMORY:-448m}"
+  mem_reservation: "${DEV_SERVICE_MEMORY_RESERVATION:-256m}"
+  environment:
+    JAVA_TOOL_OPTIONS: "${DEV_JAVA_TOOL_OPTIONS:--Xms64m -Xmx224m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+
+services:
+  grafana:
+    ports: ['127.0.0.1:3000:3000']
+    volumes: ['grafana-data:/var/lib/grafana']
+  prometheus:
+    ports: ['127.0.0.1:9091:9090']
+    volumes: ['prometheus-data:/prometheus']
+  redis:
+    cpus: "${DEV_REDIS_CPUS:-0.10}"
+    mem_limit: "${DEV_REDIS_MEMORY:-96m}"
+    mem_reservation: "${DEV_REDIS_MEMORY_RESERVATION:-48m}"
+  pickup-postgres:
+    <<: *dev-postgres
+    volumes: ["pickup-postgres-data:/var/lib/postgresql/data"]
+  customer-postgres:
+    <<: *dev-postgres
+    volumes: ["customer-postgres-data:/var/lib/postgresql/data"]
+  workforce-postgres:
+    <<: *dev-postgres
+    volumes: ["workforce-postgres-data:/var/lib/postgresql/data"]
+  identity-postgres:
+    <<: *dev-postgres
+    volumes: ["identity-postgres-data:/var/lib/postgresql/data"]
+  catalog-postgres:
+    <<: *dev-postgres
+    volumes: ["catalog-postgres-data:/var/lib/postgresql/data"]
+  pricing-postgres:
+    <<: *dev-postgres
+    volumes: ["pricing-postgres-data:/var/lib/postgresql/data"]
+  shipment-postgres:
+    <<: *dev-postgres
+    volumes: ["shipment-postgres-data:/var/lib/postgresql/data"]
+  keycloak:
+    cpus: "${DEV_KEYCLOAK_CPUS:-1.00}"
+    mem_limit: "${DEV_KEYCLOAK_MEMORY:-768m}"
+    mem_reservation: "${DEV_KEYCLOAK_MEMORY_RESERVATION:-384m}"
+    environment:
+      JAVA_OPTS_KC_HEAP: "${DEV_KEYCLOAK_JAVA_OPTS:--Xms96m -Xmx384m}"
+    ports: ["127.0.0.1:8180:8080"]
+    volumes: ["keycloak-data:/opt/keycloak/data"]
+  pickup-service:
+    <<: *dev-spring-service
+  customer-service:
+    <<: *dev-spring-service
+    # VIES loads HTTPS/TLS classes on first use, after the health check has passed.
+    mem_limit: "${DEV_CUSTOMER_MEMORY:-512m}"
+    environment:
+      JAVA_TOOL_OPTIONS: "${DEV_CUSTOMER_JAVA_TOOL_OPTIONS:--Xms64m -Xmx224m -Xss512k -XX:MaxMetaspaceSize=160m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+  workforce-service:
+    <<: *dev-spring-service
+  identity-service:
+    <<: *dev-spring-service
+  catalog-service:
+    <<: *dev-spring-service
+  pricing-service:
+    <<: *dev-spring-service
+  shipment-service:
+    <<: *dev-spring-service
+  api-gateway:
+    cpus: "${DEV_GATEWAY_CPUS:-0.50}"
+    mem_limit: "${DEV_GATEWAY_MEMORY:-448m}"
+    mem_reservation: "${DEV_GATEWAY_MEMORY_RESERVATION:-256m}"
+    environment:
+      JAVA_TOOL_OPTIONS: "${DEV_GATEWAY_JAVA_TOOL_OPTIONS:--Xms64m -Xmx192m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=80m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+    ports: ["127.0.0.1:8090:8090"]
+
+volumes:
+  grafana-data:
+  prometheus-data:
+  pickup-postgres-data:
+  customer-postgres-data:
+  workforce-postgres-data:
+  identity-postgres-data:
+  catalog-postgres-data:
+  pricing-postgres-data:
+  shipment-postgres-data:
+  keycloak-data:

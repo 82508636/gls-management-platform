@@ -1,39 +1,152 @@
 services:
+  # Optional log collection. No application dependency or logging-driver change.
+  loki:
+    image: grafana/loki:3.6.16
+    profiles: [logging]
+    command: [-config.file=/etc/loki/config.yml]
+    cpus: '${LOKI_CPUS:-0.25}'
+    mem_limit: '${LOKI_MEMORY:-512m}'
+    pids_limit: 64
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Hard storage cap, ephemeral local diagnostic history (not an audit store).
+    tmpfs: ['/loki:size=128m,uid=10001,gid=10001,mode=0700', '/tmp:size=8m']
+    volumes: ['./infra/loki/config.yml:/etc/loki/config.yml:ro']
+    environment: {GOMEMLIMIT: 256MiB, GOMAXPROCS: '1'}
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: '2'}
+  log-socket-proxy:
+    image: haproxy:3.2.5-alpine
+    profiles: [logging]
+    user: '0:0'
+    networks: [log-control]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: '0.10'
+    mem_limit: 32m
+    pids_limit: 32
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./infra/alloy/socket-proxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: '2'}
+  alloy:
+    image: grafana/alloy:v1.14.2
+    profiles: [logging]
+    command: [run, --storage.path=/tmp/alloy, --server.http.listen-addr=127.0.0.1:12345, --disable-reporting, /etc/alloy/config.alloy]
+    environment:
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-gls-management-platform}
+      GOMEMLIMIT: 96MiB
+      GOMAXPROCS: '1'
+    networks: [default, log-control]
+    depends_on: [log-socket-proxy]
+    cpus: '${ALLOY_CPUS:-0.20}'
+    mem_limit: '${ALLOY_MEMORY:-160m}'
+    pids_limit: 64
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ['/tmp:size=16m,mode=1777']
+    volumes: ['./infra/alloy/config.alloy:/etc/alloy/config.alloy:ro']
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: '2'}
+  grafana:
+    image: grafana/grafana:13.2.1
+    profiles: [monitoring, observability]
+    environment:
+      GF_SECURITY_ADMIN_USER: ltft-admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_SECRET_KEY__FILE: /run/secrets/grafana_secret_key
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_LOG_MODE: console
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 10s
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/ltft-overview.json
+      PROMETHEUS_SCRAPE_INTERVAL: ${PROMETHEUS_SCRAPE_INTERVAL:-30s}
+    secrets: [grafana_admin_password, grafana_secret_key]
+    cpus: '${GRAFANA_CPUS:-0.25}'
+    mem_limit: '${GRAFANA_MEMORY:-512m}'
+    pids_limit: 128
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ['/tmp:size=32m,mode=1777']
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:3000/api/health']
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: '2' }
+
+  # Opt-in collector: no application service depends on it.
+  prometheus:
+    image: prom/prometheus:v3.13.3
+    profiles: [monitoring, observability]
+    entrypoint: [/bin/sh, /etc/prometheus/start.sh]
+    environment:
+      PROMETHEUS_SCRAPE_INTERVAL: ${PROMETHEUS_SCRAPE_INTERVAL:-30s}
+      PROMETHEUS_SCRAPE_TIMEOUT: ${PROMETHEUS_SCRAPE_TIMEOUT:-10s}
+      PROMETHEUS_RETENTION_TIME: ${PROMETHEUS_RETENTION_TIME:-7d}
+      PROMETHEUS_RETENTION_SIZE: ${PROMETHEUS_RETENTION_SIZE:-512MB}
+      GOMEMLIMIT: ${PROMETHEUS_GO_MEMORY:-192MiB}
+      GOMAXPROCS: '1'
+      ALERT_FOR: ${ALERT_FOR:-5m}
+      ALERT_DOWN_FOR: ${ALERT_DOWN_FOR:-3m}
+      ALERT_ERROR_RATIO: ${ALERT_ERROR_RATIO:-0.05}
+      ALERT_LATENCY_SECONDS: ${ALERT_LATENCY_SECONDS:-2}
+      ALERT_MEMORY_RATIO: ${ALERT_MEMORY_RATIO:-0.90}
+      ALERT_MIN_REQUEST_RATE: ${ALERT_MIN_REQUEST_RATE:-0.1}
+    cpus: '${PROMETHEUS_CPUS:-0.25}'
+    mem_limit: '${PROMETHEUS_MEMORY:-256m}'
+    pids_limit: 64
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ['/tmp:size=16m,mode=1777']
+    volumes:
+      - ./infra/prometheus/start.sh:/etc/prometheus/start.sh:ro
+      - ./infra/prometheus/targets.yml:/etc/prometheus/targets.yml:ro
+      - ./infra/prometheus/alerts.yml.template:/etc/prometheus/alerts.yml.template:ro
+    healthcheck:
+      test: [CMD, /bin/wget, -q, -O, /dev/null, 'http://127.0.0.1:9090/-/ready']
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: '2' }
+
   redis:
     image: redis:7.4-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 20
 
-  postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-gls_management}
-      POSTGRES_USER: ${POSTGRES_USER:-gls}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gls_local}
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   pickup-postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${PICKUP_POSTGRES_DB:-pickup}
       POSTGRES_USER: ${PICKUP_POSTGRES_USER:-pickup}
-      POSTGRES_PASSWORD: ${PICKUP_POSTGRES_PASSWORD:-pickup_local}
-    ports:
-      - "5433:5432"
-    volumes:
-      - pickup-postgres-data:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${PICKUP_POSTGRES_PASSWORD:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -45,11 +158,7 @@ services:
     environment:
       POSTGRES_DB: ${CUSTOMER_POSTGRES_DB:-customer}
       POSTGRES_USER: ${CUSTOMER_POSTGRES_USER:-customer}
-      POSTGRES_PASSWORD: ${CUSTOMER_POSTGRES_PASSWORD:-customer_local}
-    ports:
-      - "5434:5432"
-    volumes:
-      - customer-postgres-data:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${CUSTOMER_POSTGRES_PASSWORD:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -61,11 +170,7 @@ services:
     environment:
       POSTGRES_DB: ${WORKFORCE_POSTGRES_DB:-workforce}
       POSTGRES_USER: ${WORKFORCE_POSTGRES_USER:-workforce}
-      POSTGRES_PASSWORD: ${WORKFORCE_POSTGRES_PASSWORD:-workforce_local}
-    ports:
-      - "5435:5432"
-    volumes:
-      - workforce-postgres-data:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${WORKFORCE_POSTGRES_PASSWORD:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -77,11 +182,7 @@ services:
     environment:
       POSTGRES_DB: ${IDENTITY_POSTGRES_DB:-identity}
       POSTGRES_USER: ${IDENTITY_POSTGRES_USER:-identity}
-      POSTGRES_PASSWORD: ${IDENTITY_POSTGRES_PASSWORD:-identity_local}
-    ports:
-      - "5436:5432"
-    volumes:
-      - identity-postgres-data:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${IDENTITY_POSTGRES_PASSWORD:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -93,11 +194,7 @@ services:
     environment:
       POSTGRES_DB: ${CATALOG_POSTGRES_DB:-catalog}
       POSTGRES_USER: ${CATALOG_POSTGRES_USER:-catalog}
-      POSTGRES_PASSWORD: ${CATALOG_POSTGRES_PASSWORD:-catalog_local}
-    ports:
-      - "5437:5432"
-    volumes:
-      - catalog-postgres-data:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${CATALOG_POSTGRES_PASSWORD:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -109,11 +206,19 @@ services:
     environment:
       POSTGRES_DB: ${PRICING_POSTGRES_DB:-pricing}
       POSTGRES_USER: ${PRICING_POSTGRES_USER:-pricing}
-      POSTGRES_PASSWORD: ${PRICING_POSTGRES_PASSWORD:-pricing_local}
-    ports:
-      - "5438:5432"
-    volumes:
-      - pricing-postgres-data:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${PRICING_POSTGRES_PASSWORD:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  shipment-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${SHIPMENT_POSTGRES_DB:-shipment}
+      POSTGRES_USER: ${SHIPMENT_POSTGRES_USER:-shipment}
+      POSTGRES_PASSWORD: ${SHIPMENT_POSTGRES_PASSWORD:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -125,13 +230,11 @@ services:
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_local}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
+      KEYCLOAK_JML_CLIENT_SECRET: ${KEYCLOAK_JML_CLIENT_SECRET:?Execute scripts/init-local-env.cmd para criar o ficheiro .env}
       KC_HEALTH_ENABLED: "true"
-    ports:
-      - "8180:8080"
     volumes:
       - ./keycloak/realm:/opt/keycloak/data/import:ro
-      - keycloak-data:/opt/keycloak/data
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; echo -e 'GET /health/ready HTTP/1.1\r\nhost: localhost\r\nConnection: close\r\n\r\n' >&3; grep 'HTTP/1.1 200 OK' <&3"]
       interval: 10s
@@ -145,14 +248,12 @@ services:
     environment:
       PICKUP_DATABASE_URL: jdbc:postgresql://pickup-postgres:5432/pickup
       PICKUP_DATABASE_USERNAME: ${PICKUP_POSTGRES_USER:-pickup}
-      PICKUP_DATABASE_PASSWORD: ${PICKUP_POSTGRES_PASSWORD:-pickup_local}
+      PICKUP_DATABASE_PASSWORD: ${PICKUP_POSTGRES_PASSWORD:?PICKUP_POSTGRES_PASSWORD não definido}
       OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
       OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       PICKUP_SERVICE_PORT: 8081
       IDENTITY_SERVICE_URL: http://identity-service:8084
-    ports:
-      - "8081:8081"
     healthcheck:
       test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8081; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
       interval: 10s
@@ -174,7 +275,7 @@ services:
     environment:
       CUSTOMER_DATABASE_URL: jdbc:postgresql://customer-postgres:5432/customer
       CUSTOMER_DATABASE_USERNAME: ${CUSTOMER_POSTGRES_USER:-customer}
-      CUSTOMER_DATABASE_PASSWORD: ${CUSTOMER_POSTGRES_PASSWORD:-customer_local}
+      CUSTOMER_DATABASE_PASSWORD: ${CUSTOMER_POSTGRES_PASSWORD:?CUSTOMER_POSTGRES_PASSWORD não definido}
       OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
       OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
@@ -186,8 +287,6 @@ services:
       VIES_MAX_CONCURRENT_REQUESTS: ${VIES_MAX_CONCURRENT_REQUESTS:-4}
       VIES_MAX_ATTEMPTS: ${VIES_MAX_ATTEMPTS:-3}
       VIES_RETRY_DELAY: ${VIES_RETRY_DELAY:-250ms}
-    ports:
-      - "8082:8082"
     healthcheck:
       test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8082; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
       interval: 10s
@@ -209,14 +308,12 @@ services:
     environment:
       WORKFORCE_DATABASE_URL: jdbc:postgresql://workforce-postgres:5432/workforce
       WORKFORCE_DATABASE_USERNAME: ${WORKFORCE_POSTGRES_USER:-workforce}
-      WORKFORCE_DATABASE_PASSWORD: ${WORKFORCE_POSTGRES_PASSWORD:-workforce_local}
+      WORKFORCE_DATABASE_PASSWORD: ${WORKFORCE_POSTGRES_PASSWORD:?WORKFORCE_POSTGRES_PASSWORD não definido}
       OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
       OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       WORKFORCE_SERVICE_PORT: 8083
       IDENTITY_SERVICE_URL: http://identity-service:8084
-    ports:
-      - "8083:8083"
     healthcheck:
       test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8083; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
       interval: 10s
@@ -233,11 +330,12 @@ services:
 
   identity-service:
     build:
-      context: ./services/identity-service
+      context: .
+      dockerfile: services/identity-service/Dockerfile
     environment:
       IDENTITY_DATABASE_URL: jdbc:postgresql://identity-postgres:5432/identity
       IDENTITY_DATABASE_USERNAME: ${IDENTITY_POSTGRES_USER:-identity}
-      IDENTITY_DATABASE_PASSWORD: ${IDENTITY_POSTGRES_PASSWORD:-identity_local}
+      IDENTITY_DATABASE_PASSWORD: ${IDENTITY_POSTGRES_PASSWORD:?IDENTITY_POSTGRES_PASSWORD não definido}
       OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
       OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
@@ -245,11 +343,9 @@ services:
       KEYCLOAK_BASE_URL: http://keycloak:8080
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-ltft}
       KEYCLOAK_JML_CLIENT_ID: ${KEYCLOAK_JML_CLIENT_ID:-ltft-jml-service}
-      KEYCLOAK_JML_CLIENT_SECRET: ${KEYCLOAK_JML_CLIENT_SECRET:-local-jml-secret-change-me}
+      KEYCLOAK_JML_CLIENT_SECRET: ${KEYCLOAK_JML_CLIENT_SECRET:?KEYCLOAK_JML_CLIENT_SECRET não definido}
       KEYCLOAK_CONNECT_TIMEOUT: ${KEYCLOAK_CONNECT_TIMEOUT:-2s}
       KEYCLOAK_READ_TIMEOUT: ${KEYCLOAK_READ_TIMEOUT:-5s}
-    ports:
-      - "8084:8084"
     healthcheck:
       test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8084; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
       interval: 10s
@@ -269,15 +365,13 @@ services:
     environment:
       CATALOG_DATABASE_URL: jdbc:postgresql://catalog-postgres:5432/catalog
       CATALOG_DATABASE_USERNAME: ${CATALOG_POSTGRES_USER:-catalog}
-      CATALOG_DATABASE_PASSWORD: ${CATALOG_POSTGRES_PASSWORD:-catalog_local}
+      CATALOG_DATABASE_PASSWORD: ${CATALOG_POSTGRES_PASSWORD:?CATALOG_POSTGRES_PASSWORD não definido}
       OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
       OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       CATALOG_SERVICE_PORT: 8085
       IDENTITY_SERVICE_URL: http://identity-service:8084
       CUSTOMER_SERVICE_URL: http://customer-service:8082
-    ports:
-      - "8085:8085"
     healthcheck:
       test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8085; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
       interval: 10s
@@ -301,14 +395,12 @@ services:
     environment:
       PRICING_DATABASE_URL: jdbc:postgresql://pricing-postgres:5432/pricing
       PRICING_DATABASE_USERNAME: ${PRICING_POSTGRES_USER:-pricing}
-      PRICING_DATABASE_PASSWORD: ${PRICING_POSTGRES_PASSWORD:-pricing_local}
+      PRICING_DATABASE_PASSWORD: ${PRICING_POSTGRES_PASSWORD:?PRICING_POSTGRES_PASSWORD não definido}
       OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
       OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       PRICING_SERVICE_PORT: 8086
       IDENTITY_SERVICE_URL: http://identity-service:8084
-    ports:
-      - "8086:8086"
     healthcheck:
       test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8086; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
       interval: 10s
@@ -323,9 +415,43 @@ services:
       keycloak:
         condition: service_healthy
 
+  shipment-service:
+    build:
+      context: .
+      dockerfile: services/shipment-service/Dockerfile
+    environment:
+      SHIPMENT_DATABASE_URL: jdbc:postgresql://shipment-postgres:5432/shipment
+      SHIPMENT_DATABASE_USERNAME: ${SHIPMENT_POSTGRES_USER:-shipment}
+      SHIPMENT_DATABASE_PASSWORD: ${SHIPMENT_POSTGRES_PASSWORD:?SHIPMENT_POSTGRES_PASSWORD não definido}
+      OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
+      OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      SHIPMENT_SERVICE_PORT: 8087
+      IDENTITY_SERVICE_URL: http://identity-service:8084
+      CUSTOMER_SERVICE_URL: http://customer-service:8082
+      PRICING_SERVICE_URL: http://pricing-service:8086
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8087; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    depends_on:
+      shipment-postgres:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+      pricing-service:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
   api-gateway:
     build:
-      context: ./services/api-gateway
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
     environment:
       API_GATEWAY_PORT: 8090
       OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
@@ -337,29 +463,25 @@ services:
       GATEWAY_MAX_HEADER_SIZE: ${GATEWAY_MAX_HEADER_SIZE:-16KB}
       GATEWAY_RATE_LIMIT_REPLENISH: ${GATEWAY_RATE_LIMIT_REPLENISH:-20}
       GATEWAY_RATE_LIMIT_BURST: ${GATEWAY_RATE_LIMIT_BURST:-40}
-      GATEWAY_IDENTITY_TIMEOUT: ${GATEWAY_IDENTITY_TIMEOUT:-2s}
+      GATEWAY_IDENTITY_TIMEOUT: ${GATEWAY_IDENTITY_TIMEOUT:-5s}
       GATEWAY_REFERENCE_CACHE_TTL: ${GATEWAY_REFERENCE_CACHE_TTL:-30s}
       GATEWAY_REFERENCE_CACHE_MAX_ENTRIES: ${GATEWAY_REFERENCE_CACHE_MAX_ENTRIES:-256}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_TIMEOUT: ${REDIS_TIMEOUT:-2s}
-      LEGACY_BACKEND_URL: ${LEGACY_BACKEND_URL:-http://host.docker.internal:8080}
       PICKUP_SERVICE_URL: http://pickup-service:8081
       CUSTOMER_SERVICE_URL: http://customer-service:8082
       WORKFORCE_SERVICE_URL: http://workforce-service:8083
       IDENTITY_SERVICE_URL: http://identity-service:8084
       CATALOG_SERVICE_URL: http://catalog-service:8085
       PRICING_SERVICE_URL: http://pricing-service:8086
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "8090:8090"
+      SHIPMENT_SERVICE_URL: http://shipment-service:8087
     healthcheck:
       test:
         - CMD-SHELL
         - >-
           bash -c "exec 3<>/dev/tcp/127.0.0.1/8090;
-          printf 'GET /actuator/health HTTP/1.1\r\nhost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          printf 'GET /readyz HTTP/1.1\r\nhost: localhost\r\nConnection: close\r\n\r\n' >&3;
           grep -q '\"status\":\"UP\"' <&3"
       interval: 10s
       timeout: 5s
@@ -378,17 +500,19 @@ services:
         condition: service_healthy
       pricing-service:
         condition: service_healthy
+      shipment-service:
+        condition: service_healthy
       keycloak:
         condition: service_healthy
       redis:
         condition: service_healthy
 
-volumes:
-  postgres-data:
-  pickup-postgres-data:
-  customer-postgres-data:
-  workforce-postgres-data:
-  identity-postgres-data:
-  catalog-postgres-data:
-  pricing-postgres-data:
-  keycloak-data:
+secrets:
+  grafana_admin_password:
+    file: ./.secrets/grafana-admin-password
+  grafana_secret_key:
+    file: ./.secrets/grafana-secret-key
+
+networks:
+  log-control:
+    internal: true

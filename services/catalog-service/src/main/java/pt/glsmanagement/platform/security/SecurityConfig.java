@@ -50,6 +50,9 @@ public class SecurityConfig {
                                 objectMapper, response, HttpStatus.FORBIDDEN,
                                 "Não tem permissão para realizar esta operação.")))
                 .authorizeHttpRequests(authorize -> authorize
+                        // This service port is internal-only in Compose; never routed by the Gateway.
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()

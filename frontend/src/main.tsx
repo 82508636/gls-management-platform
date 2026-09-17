@@ -252,14 +252,23 @@ function CustomersPage({ customers, loadCustomers, auth }: { customers: Customer
         signal: AbortSignal.timeout(20_000),
       })
     } catch (exception) {
-      if (exception instanceof DOMException && exception.name === 'TimeoutError') {
-        throw new Error('O VIES demorou demasiado a responder. Tente novamente dentro de alguns instantes.')
+      if (exception instanceof Error && (exception.message.startsWith('OIDC ') || exception.message === 'Invalid OIDC callback')) {
+        throw new Error('A sessão deixou de ser válida. Termine a sessão e volte a entrar.')
+      }
+      if (exception instanceof Error && (exception.name === 'TimeoutError' || exception.name === 'AbortError')) {
+        throw new Error('O pedido de validação excedeu o tempo de espera. Tente novamente dentro de alguns instantes.')
       }
       throw new Error('Não foi possível contactar o serviço de validação de NIF.')
     }
     if (response.status === 401) throw new Error('A sessão deixou de ser válida. Termine a sessão e volte a entrar.')
     if (response.status === 403) throw new Error('O seu perfil não tem permissão para validar NIFs.')
-    if (response.status >= 500) throw new Error('O serviço de validação está temporariamente indisponível. Tente novamente.')
+    if (response.status >= 500) {
+      const gatewayError = await response.clone().json().catch(() => null) as { message?: string; traceId?: string } | null
+      if (gatewayError?.message?.includes('estado da sessão')) {
+        throw new Error('Não foi possível confirmar a sessão no serviço de identidade. Tente novamente dentro de alguns instantes.')
+      }
+      throw new Error('O serviço de validação está temporariamente indisponível. Tente novamente.')
+    }
     if (!response.ok) throw new Error(`Não foi possível validar o NIF (HTTP ${response.status}).`)
     return response.json() as Promise<VatValidationResult>
   }

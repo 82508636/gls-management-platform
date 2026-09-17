@@ -1,0 +1,1165 @@
+{
+  "uid": "ltft-overview",
+  "title": "LTFT — Visão geral dos serviços",
+  "description": "Painel geral P1.4.4. Heap e Metaspace são memória JVM, não memória/CPU Docker. Métricas por camada: não somar Gateway e backend como pedidos únicos. Sem dados não é zero. Percentis aproximados pelos buckets atuais; ver pedidos acima de 5s. P1.4.6: distinguir JML, validações VIES e tentativas; denied/invalid não são indisponibilidade técnica.",
+  "tags": [
+    "LTFT",
+    "versionado"
+  ],
+  "schemaVersion": 39,
+  "version": 3,
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Serviço",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "ltft-prometheus"
+        },
+        "query": {
+          "query": "label_values(up{job=\"ltft-services\"}, service)",
+          "refId": "services"
+        },
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Disponibilidade por serviço",
+      "description": "Estado atual da recolha: 1 = disponível, 0 = indisponível. Sem série = Sem dados, nunca 0. Não valida todos os workflows. O filtro de período aplica-se aos gráficos; este cartão mostra o estado no fim do período.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"ltft-services\",service=~\"$service\"}",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Indisponível",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Disponível",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 9,
+      "title": "Pedidos API no período",
+      "description": "Volume estimado por increase no período selecionado, por serviço. Pode ser fracionário por extrapolação. Requer pelo menos duas amostras; não soma Gateway e backend como pedidos únicos.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (increase(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__range]))",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 4,
+      "title": "Pedidos API por segundo",
+      "description": "As séries aparecem quando há dados. Usa a fonte Prometheus interna; nenhum identificador de negócio é utilizado.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval]))",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Taxa de erros API — 5xx",
+      "description": "Percentagem de respostas 5xx entre os pedidos API observados. 0% só quando houve tráfego sem erros; sem tráfego ou sem métricas fica Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * ((sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\",status=~\"5..\"}[$__rate_interval])) or on (service) (0 * sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])))) / (sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])) > 0))",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Latência média API",
+      "description": "Média por serviço na janela de cálculo. Sem pedidos observados não há latência: Sem dados, não zero.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (rate(http_server_requests_seconds_sum{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])) / (sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Latência API p95 — estimativa",
+      "description": "Percentil estimado por interpolação dos buckets 0,1 / 0,5 / 1 / 5 segundos. Valores no último bucket (+Inf) ficam limitados a 5s: consultar o painel de pedidos acima de 5s. Sem observações = Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 9,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_seconds_bucket{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval]))) and on (service) (sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Latência API p99 — estimativa",
+      "description": "Percentil estimado por interpolação dos buckets 0,1 / 0,5 / 1 / 5 segundos. Valores no último bucket (+Inf) ficam limitados a 5s: consultar o painel de pedidos acima de 5s. Sem observações = Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 9,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.99, sum by (service, le) (rate(http_server_requests_seconds_bucket{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval]))) and on (service) (sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Memória heap",
+      "description": "Heap utilizado pela JVM, em bytes. Não é a memória total do contentor. As quedas podem corresponder a garbage collection.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (jvm_memory_used_bytes{job=\"ltft-services\",service=~\"$service\",area=\"heap\"})",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Memória Metaspace",
+      "description": "Metadados das classes Java carregadas. Não inclui toda a memória non-heap nem toda a memória Docker.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (jvm_memory_used_bytes{job=\"ltft-services\",service=~\"$service\",id=\"Metaspace\"})",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Utilização das pools",
+      "description": "Ligações ativas / capacidade máxima por serviço e pool. 0% significa pool observada sem ligações ocupadas. O Gateway não tem pool JDBC: Sem dados é esperado.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * hikaricp_connections_active{job=\"ltft-services\",service=~\"$service\"} / (hikaricp_connections_max{job=\"ltft-services\",service=~\"$service\"} > 0)",
+          "legendFormat": "{{service}} · {{pool}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Ligações ativas à base de dados",
+      "description": "As séries aparecem quando há dados. Usa a fonte Prometheus interna; nenhum identificador de negócio é utilizado.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hikaricp_connections_active{job=\"ltft-services\",service=~\"$service\"}",
+          "legendFormat": "{{service}} · {{pool}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Pedidos à espera de ligação",
+      "description": "Threads à espera de uma ligação, por pool. Zero observado é normal; ausência de série não é zero.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 23,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hikaricp_connections_pending{job=\"ltft-services\",service=~\"$service\"}",
+          "legendFormat": "{{service}} · {{pool}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Respostas API — 4xx",
+      "description": "Respostas 4xx, incluindo autenticação, autorização e validação. Separadas dos erros técnicos 5xx. Sem pedidos = Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * ((sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\",status=~\"4..\"}[$__rate_interval])) or on (service) (0 * sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])))) / (sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])) > 0))",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Pedidos API acima de 5s",
+      "description": "Ajuda a detetar a saturação dos buckets de latência atuais: p95/p99 podem ficar limitados a 5s. Sem histogramas ou sem pedidos = Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 30,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * clamp_min(sum by (service) (rate(http_server_requests_seconds_bucket{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\",le=\"+Inf\"}[$__rate_interval])) - sum by (service) (rate(http_server_requests_seconds_bucket{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\",le=\"5.0\"}[$__rate_interval])), 0) / (sum by (service) (rate(http_server_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",uri=~\"/api/.*\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Pausas de garbage collector",
+      "description": "As séries aparecem quando há dados. Usa a fonte Prometheus interna; nenhum identificador de negócio é utilizado.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 30,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (rate(jvm_gc_pause_seconds_sum{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval]))",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "JML / VIES — duração média por etapa",
+      "description": "Duração dos timers por serviço: consulta JML, validação lógica VIES (inclui retries e espera), tentativa HTTP VIES. Etapas não aditivas: não somar estes tempos. Sem consultas concluídas na janela = Sem dados. Não há histogramas destas dependências; não são p95/p99.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (rate(ltft_jml_requests_seconds_sum{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) / (sum by (service) (rate(ltft_jml_requests_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{service}} · JML",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (service) (rate(ltft_vies_requests_seconds_sum{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) / (sum by (service) (rate(ltft_vies_requests_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{service}} · VIES validação",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (service) (rate(ltft_vies_attempts_seconds_sum{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) / (sum by (service) (rate(ltft_vies_attempts_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{service}} · VIES tentativa",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "JML / VIES — falhas técnicas (%)",
+      "description": "JML: timeout/error; VIES lógico: timeout/error/busy/interrupted; tentativa VIES: timeout/error. denied (autenticação/autorização) e invalid (resposta fiscal negativa) não contam como falha técnica. Cancelamentos JML são mostrados nos resultados. 0% só com consultas observadas; sem tráfego = Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 37,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * ((sum by (service) (rate(ltft_jml_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",outcome=~\"timeout|error\"}[$__rate_interval])) or on (service) (0 * sum by (service) (rate(ltft_jml_requests_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])))) / (sum by (service) (rate(ltft_jml_requests_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) > 0))",
+          "legendFormat": "{{service}} · JML",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "expr": "100 * ((sum by (service) (rate(ltft_vies_requests_seconds_count{job=\"ltft-services\",service=~\"$service\",outcome=~\"timeout|error|busy|interrupted\"}[$__rate_interval])) or on (service) (0 * sum by (service) (rate(ltft_vies_requests_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])))) / (sum by (service) (rate(ltft_vies_requests_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) > 0))",
+          "legendFormat": "{{service}} · VIES validação",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "expr": "100 * ((sum by (service) (rate(ltft_vies_attempts_seconds_count{job=\"ltft-services\",service=~\"$service\",outcome=~\"timeout|error\"}[$__rate_interval])) or on (service) (0 * sum by (service) (rate(ltft_vies_attempts_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])))) / (sum by (service) (rate(ltft_vies_attempts_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__rate_interval])) > 0))",
+          "legendFormat": "{{service}} · VIES tentativa",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Sem dados",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "title": "JML — resultados no período",
+      "description": "Consultas por resultado: allowed/denied são decisões de sessão; timeout/error são falhas técnicas; cancelled indica consulta cancelada. Uma decisão denied não significa que o serviço de identidade está indisponível. Por serviço chamador, não representa utilizadores únicos. Volume estimado por increase; pode ser fracionário. Zero apenas para séries observadas sem incremento; ausência = Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service, outcome) (increase(ltft_jml_requests_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service}} · {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "title": "VIES — validações no período",
+      "description": "Uma validação lógica por pedido: valid/invalid são respostas fiscais; timeout/error/busy/interrupted indicam falha técnica. Inclui espera e retries no tempo lógico. invalid não significa indisponibilidade do VIES. Volume estimado por increase; pode ser fracionário. Zero apenas para séries observadas sem incremento; ausência = Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 45,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service, outcome) (increase(ltft_vies_requests_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service}} · {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "title": "VIES — tentativas no período",
+      "description": "Tentativas HTTP efetivamente feitas ao fornecedor, incluindo retries. Uma validação pode gerar várias tentativas. timeout/error numa tentativa pode ser seguido de valid/invalid na validação final. Não somar tentativas às validações como pedidos únicos. Volume estimado por increase; pode ser fracionário. Zero apenas para séries observadas sem incremento; ausência = Sem dados.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ltft-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 45,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service, outcome) (increase(ltft_vies_attempts_seconds_count{job=\"ltft-services\",service=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service}} · {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ltft-prometheus"
+          },
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

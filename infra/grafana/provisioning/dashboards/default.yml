@@ -1,0 +1,12 @@
+apiVersion: 1
+providers:
+  - name: ltft-versioned
+    orgId: 1
+    folder: LTFT
+    folderUid: ltft
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

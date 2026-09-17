@@ -1,5 +1,8 @@
 package pt.glsmanagement.security;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
@@ -24,12 +27,15 @@ public class IdentityAwareJwtDecoderAutoConfiguration {
     JwtDecoder identityAwareJwtDecoder(
             @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer,
             @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwkSetUri,
-            IdentityDecisionProperties properties) {
+            IdentityDecisionProperties properties,
+            ObjectProvider<MeterRegistry> registry) {
         var decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
-        var identity = RestClient.builder().baseUrl(properties.getBaseUrl()).build();
+        var identity = RestClient.builder().baseUrl(properties.getBaseUrl())
+                .requestInterceptor(new pt.glsmanagement.observability.InternalCorrelationInterceptor("identity-service"))
+                .build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(issuer),
-                new RemoteIdentityAccessTokenValidator(identity)));
+                new RemoteIdentityAccessTokenValidator(identity, registry.getIfAvailable(CompositeMeterRegistry::new))));
         return decoder;
     }
 }

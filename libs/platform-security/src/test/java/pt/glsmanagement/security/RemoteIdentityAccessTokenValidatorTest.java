@@ -1,6 +1,11 @@
 package pt.glsmanagement.security;
 
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import pt.glsmanagement.observability.JmlMetrics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -11,13 +16,73 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.web.client.RestClient;
 
 import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class RemoteIdentityAccessTokenValidatorTest {
     private HttpServer server;
+
+    @Test
+    void recordsDecisionsAndEmptyOrMalformedResponsesWithoutSensitiveLabels() {
+        for (var scenario : java.util.Map.of("{\"allowed\":true}", "allowed", "{\"allowed\":false}", "denied",
+                "", "error", "not-json", "error", "{}", "error", "{\"allowed\":null}", "error").entrySet()) {
+            var registry = new SimpleMeterRegistry();
+            var builder = RestClient.builder().baseUrl("http://identity.test");
+            var mock = MockRestServiceServer.bindTo(builder).build();
+            mock.expect(requestTo("http://identity.test/internal/v1/access-decisions/self"))
+                    .andRespond(withSuccess(scenario.getKey(), MediaType.APPLICATION_JSON));
+            var result = new RemoteIdentityAccessTokenValidator(builder.build(), registry).validate(jwt());
+            assertThat(result.hasErrors()).isEqualTo(!scenario.getValue().equals("allowed"));
+            assertMetric(registry, scenario.getValue(), 1);
+            if (scenario.getValue().equals("error")) {
+                assertMetric(registry, "denied", 0);
+                assertThat(result.getErrors()).singleElement().satisfies(error ->
+                        assertThat(error.getDescription()).isEqualTo("The platform access decision is unavailable"));
+            }
+            mock.verify();
+        }
+    }
+
+    @Test
+    void recordsSocketTimeoutAndFailsClosed() {
+        var registry = new SimpleMeterRegistry();
+        var client = RestClient.builder().baseUrl("http://identity.test")
+                .requestFactory((uri, method) -> { throw new SocketTimeoutException("sensitive text"); }).build();
+        assertThat(new RemoteIdentityAccessTokenValidator(client, registry).validate(jwt()).hasErrors()).isTrue();
+        assertMetric(registry, "timeout", 1);
+        assertMetric(registry, "error", 0);
+    }
+
+    @Test
+    void recordsHttpTimeoutSeparatelyFromTechnicalErrors() {
+        for (var status : java.util.List.of(HttpStatus.REQUEST_TIMEOUT, HttpStatus.GATEWAY_TIMEOUT,
+                HttpStatus.SERVICE_UNAVAILABLE)) {
+            var registry = new SimpleMeterRegistry();
+            var builder = RestClient.builder().baseUrl("http://identity.test");
+            var mock = MockRestServiceServer.bindTo(builder).build();
+            mock.expect(requestTo("http://identity.test/internal/v1/access-decisions/self"))
+                    .andRespond(withStatus(status).body("Authorization=Bearer issued-token NIF=500225680 password=secret"));
+            assertThat(new RemoteIdentityAccessTokenValidator(builder.build(), registry).validate(jwt()).hasErrors()).isTrue();
+            assertMetric(registry, status == HttpStatus.SERVICE_UNAVAILABLE ? "error" : "timeout", 1);
+            mock.verify();
+        }
+    }
+
+    private static void assertMetric(SimpleMeterRegistry registry, String outcome, long count) {
+        assertThat(registry.get(JmlMetrics.TIMER_NAME).tag("outcome", outcome).timer().count()).isEqualTo(count);
+        assertThat(registry.getMeters()).hasSize(5).allSatisfy(meter -> {
+            assertThat(meter.getId().getTags()).hasSize(1).allSatisfy(tag -> {
+                assertThat(tag.getKey()).isEqualTo("outcome");
+                assertThat(tag.getValue()).isIn("allowed", "denied", "timeout", "error", "cancelled");
+            });
+        });
+    }
 
     @AfterEach
     void stopServer() {

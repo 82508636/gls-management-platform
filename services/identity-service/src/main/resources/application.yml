@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${IDENTITY_DATABASE_URL:jdbc:postgresql://localhost:5436/identity}
     username: ${IDENTITY_DATABASE_USERNAME:identity}
-    password: ${IDENTITY_DATABASE_PASSWORD:identity_local}
+    password: ${IDENTITY_DATABASE_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:
@@ -30,7 +30,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        http.server.requests: 100ms,500ms,1s,5s
 
 app:
   cors:
@@ -42,6 +48,9 @@ ltft:
       base-url: ${KEYCLOAK_BASE_URL:http://localhost:8180}
       realm: ${KEYCLOAK_REALM:ltft}
       client-id: ${KEYCLOAK_JML_CLIENT_ID:ltft-jml-service}
-      client-secret: ${KEYCLOAK_JML_CLIENT_SECRET:local-jml-secret-change-me}
+      client-secret: ${KEYCLOAK_JML_CLIENT_SECRET:}
       connect-timeout: ${KEYCLOAK_CONNECT_TIMEOUT:2s}
       read-timeout: ${KEYCLOAK_READ_TIMEOUT:5s}
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"

@@ -2,7 +2,8 @@
 
 ## Decisão
 
-O LTFT Comand Center migra do monólito modular para microserviços pelo padrão *strangler*. Cada serviço é um processo implantável, valida o mesmo token OIDC emitido pelo Keycloak e é o único proprietário da sua base de dados. Durante a transição, o backend legado continua disponível para os domínios ainda não extraídos.
+O LTFT Comand Center concluiu o corte do backend legado para microserviços. Cada serviço é um processo implantável,
+valida o mesmo token OIDC emitido pelo Keycloak e é o único proprietário da sua base de dados.
 
 Não são permitidas chaves estrangeiras, `JOIN`, repositórios JPA ou acessos SQL entre bases de serviços diferentes. As referências externas são UUIDs e os dados necessários para preservar o histórico são guardados como snapshots.
 
@@ -40,21 +41,24 @@ flowchart LR
     GATEWAY --> IDENTITY[identity-service :8084]
     GATEWAY --> CATALOG[catalog-service :8085]
     GATEWAY --> PRICING[pricing-service :8086]
-    GATEWAY --> LEGACY[backend legado / Envios :8080]
+    GATEWAY --> SHIPMENT[shipment-service :8087]
     GATEWAY --> REDIS[(Redis / rate limits)]
-    LEGACY -->|POST /internal/v1/pricing/quotes| PRICING
+    SHIPMENT -->|GET cliente / POST destinatário| CUSTOMER
+    SHIPMENT -->|POST /internal/v1/pricing/quotes| PRICING
     CATALOG -->|POST /internal/v1/customers/existence| CUSTOMER
     PICKUP -->|decisão de acesso| IDENTITY
     CUSTOMER -->|decisão de acesso| IDENTITY
     WORKFORCE -->|decisão de acesso| IDENTITY
     CATALOG -->|decisão de acesso| IDENTITY
     PRICING -->|decisão de acesso| IDENTITY
+    SHIPMENT -->|decisão de acesso| IDENTITY
     PICKUP --- PDB[(pickup)]
     CUSTOMER --- CDB[(customer)]
     WORKFORCE --- WDB[(workforce)]
     IDENTITY --- IDB[(identity)]
     CATALOG --- CATDB[(catalog)]
     PRICING --- PRDB[(pricing)]
+    SHIPMENT --- SDB[(shipment)]
     IDENTITY --> KC[Keycloak :8180]
 ```
 
@@ -76,23 +80,21 @@ flowchart LR
 5. `pricing-service`: passa a devolver cotações completas e imutáveis.
 6. `shipment-service`: última extração, depois dos contratos de Clientes, Catálogo e Preços estarem estáveis.
 7. `identity-service`: separa auditoria/JML do backend legado, mantendo o Keycloak como fornecedor OIDC.
-8. Introdução do API Gateway concluída; remoção final do backend legado apenas depois de extrair Envios.
+8. Introdução do API Gateway e remoção do backend/base legados concluídas depois da extração de Envios.
 
 Cada extração exige: migração e reconciliação dos dados, execução paralela controlada quando aplicável, testes de contrato, troca do endpoint consumidor, observação e só depois remoção das tabelas legadas.
 
 ## Estado atual
 
-`pickup-service`, `customer-service`, `workforce-service`, `identity-service`, `catalog-service` e `pricing-service` são serviços autónomos.
+`pickup-service`, `customer-service`, `workforce-service`, `identity-service`, `catalog-service`, `pricing-service` e
+`shipment-service` são serviços autónomos.
 Cada um tem projeto Maven, imagem Docker, PostgreSQL dedicado, migrations Flyway, validação OIDC, CORS, matriz de
 autorização e testes próprios. A revogação imediata e a role esperada são confirmadas no `identity-service` em todos os
 pedidos autenticados; uma indisponibilidade desse serviço fecha o acesso em vez de o permitir.
 O frontend usa apenas `VITE_GATEWAY_API_URL`, por omissão `http://localhost:8090/api`. O gateway encaminha cada rota
-para o serviço proprietário e mantém Envios no backend legado durante a transição.
+para o serviço proprietário, incluindo Envios.
 
-Clientes e Destinatários foram mantidos no mesmo serviço e na mesma transação. A migração inicial preserva
-UUIDs, códigos e datas e recalcula cada contador de agência a partir do maior código migrado. O utilitário
-`tools/customer-data-migrator` recusa executar se a base de destino já tiver clientes ou destinatários,
-evitando sobreposições acidentais.
+Clientes e Destinatários são mantidos no mesmo serviço e na mesma transação.
 
 `workforce-service` é proprietário dos perfis de conta e categorias profissionais utilizados pelo protótipo
 de Colaboradores. Só `ADMIN` pode consultar ou alterar estes catálogos, e todos os registos conservam autor e
@@ -106,33 +108,48 @@ dessa validação responde `503` e não é persistida. No corte inicial não exi
 pelo que não houve registos a migrar.
 
 `pricing-service` é proprietário das tabelas, rotas e escalões de preços e disponibiliza também o contrato interno
-`POST /internal/v1/pricing/quotes`. O backend de Envios envia o JWT do utilizador para esse contrato, falha de forma
+`POST /internal/v1/pricing/quotes`. O `shipment-service` envia o JWT do utilizador para esse contrato, falha de forma
 fechada quando Preços ou Identidade estão indisponíveis e guarda no envio o identificador da configuração e um snapshot
 financeiro imutável. A migração para a base `pricing` preservou os UUIDs e reconciliou 1 tabela, 16 rotas e 56 escalões.
-O utilitário `tools/pricing-data-migrator` usa uma transação, recusa destinos não vazios e verifica contagens e conjuntos
-de IDs antes de confirmar a operação.
+O `shipment-service` pede a cotação e os dados do cliente/destinatário apenas através de contratos HTTP autenticados e
+guarda snapshots próprios, sem consultar tabelas externas.
 
-As tabelas antigas ainda não são removidas do monólito. Permanecem como rede de segurança durante a fase de
-transição e só serão eliminadas depois da reconciliação, observação e confirmação explícita do corte. Os
-restantes domínios continuam temporariamente no backend legado.
+O backend e a base legados foram retirados do arranque, da CI e do reactor Maven. Não existe migração de dados antigos
+para Envios; a base `shipment` inicia vazia por decisão explícita.
 
 ## Verificação operacional
 
-O arranque local completo dos serviços extraídos é feito com `docker compose up --detach`. O Compose verifica as bases,
-o Keycloak e os serviços necessários antes de libertar dependentes. Os endpoints esperados são:
+O Compose está dividido em três ficheiros: `compose.yaml` contém a topologia comum, `compose.dev.yaml` publica portas
+e conserva os dados locais em volumes, e `compose.test.yaml` cria um projeto isolado com PostgreSQL efémero. O arranque
+local completo é feito com `scripts\compose-dev.cmd up --detach --build --wait api-gateway`. O Compose verifica as bases,
+o Keycloak e os serviços necessários antes de libertar dependentes. Os endpoints esperados em desenvolvimento são:
 
 | Porta | Componente | Persistência |
 |---:|---|---|
 | `8090` | `api-gateway` | sem persistência |
-| `8081` | `pickup-service` | PostgreSQL `pickup`, porta local `5433` |
-| `8082` | `customer-service` | PostgreSQL `customer`, porta local `5434` |
-| `8083` | `workforce-service` | PostgreSQL `workforce`, porta local `5435` |
-| `8084` | `identity-service` | PostgreSQL `identity`, porta local `5436` |
-| `8085` | `catalog-service` | PostgreSQL `catalog`, porta local `5437` |
-| `8086` | `pricing-service` | PostgreSQL `pricing`, porta local `5438` |
+| `8081` | `pickup-service` | PostgreSQL `pickup`, ambos apenas na rede Compose |
+| `8082` | `customer-service` | PostgreSQL `customer`, ambos apenas na rede Compose |
+| `8083` | `workforce-service` | PostgreSQL `workforce`, ambos apenas na rede Compose |
+| `8084` | `identity-service` | PostgreSQL `identity`, ambos apenas na rede Compose |
+| `8085` | `catalog-service` | PostgreSQL `catalog`, ambos apenas na rede Compose |
+| `8086` | `pricing-service` | PostgreSQL `pricing`, ambos apenas na rede Compose |
+| `8087` | `shipment-service` | PostgreSQL `shipment`, ambos apenas na rede Compose |
 
 Em 3 de setembro de 2026 foi confirmado que os seis endpoints `/actuator/health` respondem `UP` e que todas as entradas
 de `flyway_schema_history` estão marcadas como bem-sucedidas: legado 14, Pickup 1, Clientes 1, Workforce 1, Identidade 1,
 Catálogo 1 e Preços 2. Foram também confirmadas chamadas autenticadas com perfil `ADMIN` a todos os serviços; Customer,
 Pickup, Workforce, Identity, Catalog e Pricing devolveram `200`, incluindo a validação da decisão de acesso no
 `identity-service`.
+
+Para testes integrados, use `scripts\compose-test.cmd up --detach --build --wait api-gateway` e termine com
+`scripts\compose-test.cmd down --volumes`. Esta topologia não lê nem altera os volumes persistentes de desenvolvimento.
+Em desenvolvimento e testes, apenas Gateway e Keycloak são publicados no loopback do host. Serviços, bases e Redis
+não têm portas publicadas. Segredos locais residem no `.env` ignorado pelo Git; a CI gera valores efémeros por execução.
+
+Em desenvolvimento, o Customer Service tem um limite próprio de 512 MiB (`DEV_CUSTOMER_MEMORY`)
+e 160 MiB de Metaspace, mantendo heap de 224 MiB e CPU de 0,50. O limite anterior de 96 MiB
+de Metaspace causou `OutOfMemoryError: Metaspace` ao carregar as classes HTTPS na primeira
+validação VIES, apesar de o health check estar UP. `DEV_CUSTOMER_JAVA_TOOL_OPTIONS` permite
+substituir as opções Java deste serviço independentemente das opções comuns.
+Aplicar com `scripts\compose-dev.cmd up -d --no-deps customer-service`; não requer build.
+Após recriar, validar um NIF pelo Gateway: o health check isolado não cobre a inicialização HTTPS.

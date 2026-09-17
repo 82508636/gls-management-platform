@@ -11,7 +11,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
 
-@RestControllerAdvice(assignableTypes = CustomerController.class)
+@RestControllerAdvice(assignableTypes = {CustomerController.class, CustomerReferenceController.class})
 class CustomerExceptionHandler {
     @ExceptionHandler(CustomerNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)

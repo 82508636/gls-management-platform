@@ -8,20 +8,19 @@ import org.springframework.web.server.WebFilterChain;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import java.util.UUID;
-import java.util.regex.Pattern;
+import pt.glsmanagement.observability.CorrelationId;
+import org.slf4j.LoggerFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 final class CorrelationIdFilter implements WebFilter, Ordered {
-    static final String HEADER = "X-Correlation-ID";
-    private static final Pattern SAFE_VALUE = Pattern.compile("[A-Za-z0-9._:-]{1,100}");
+    static final String HEADER = CorrelationId.HEADER;
+    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(CorrelationIdFilter.class);
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        String supplied = exchange.getRequest().getHeaders().getFirst(HEADER);
-        String correlationId = supplied != null && SAFE_VALUE.matcher(supplied).matches()
-                ? supplied
-                : UUID.randomUUID().toString();
+        String correlationId = CorrelationId.resolve(exchange.getRequest().getHeaders().get(HEADER));
+        exchange.getAttributes().put(CorrelationId.ATTRIBUTE, correlationId);
         var request = exchange.getRequest().mutate().headers(headers -> {
             headers.remove(HEADER);
             headers.add(HEADER, correlationId);
@@ -34,7 +33,22 @@ final class CorrelationIdFilter implements WebFilter, Ordered {
             response.getHeaders().set(HttpHeaders.CACHE_CONTROL, "no-store");
             return Mono.empty();
         });
-        return chain.filter(exchange.mutate().request(request).build());
+        // Reactive work changes threads: use request-local state, never a shared ThreadLocal/MDC.
+        return Mono.defer(() -> {
+            long started = System.nanoTime();
+            var failed = new AtomicBoolean();
+            return chain.filter(exchange.mutate().request(request).build())
+                    .doOnError(error -> failed.set(true))
+                    .doFinally(signal -> {
+                        if (request.getPath().value().startsWith("/api/")) {
+                            LOG.info("request.completed traceId={} scope=api method={} status={} durationMs={} signal={}",
+                                    correlationId, CorrelationId.method(request.getMethod().name()),
+                                    response.getStatusCode() == null ? (failed.get() ? 0 : 200)
+                                            : response.getStatusCode().value(),
+                                    (System.nanoTime() - started) / 1_000_000, signal.name());
+                        }
+                    });
+        }).contextWrite(context -> context.put(CorrelationId.MDC_KEY, correlationId));
     }
 
     @Override

@@ -39,7 +39,7 @@ As edições reutilizam os registos de zona e volume já associados sempre que a
 - `HEAD` possui a mesma autorização de leitura de `GET`;
 - respostas de erro apresentadas ao frontend são genéricas.
 
-O catálogo corre no `catalog-service` (`http://localhost:8085`) e possui a base PostgreSQL `catalog`. Para validar
+O catálogo corre no `catalog-service` (porta interna `8085`, sem publicação no host) e possui a base PostgreSQL `catalog`. Para validar
 clientes exclusivos, envia o JWT do administrador para `POST /internal/v1/customers/existence` no
 `customer-service`. A tabela do catálogo conserva apenas os UUIDs: não há chave estrangeira nem acesso direto à base
 `customer`. Uma falha desta integração devolve `503` e impede a gravação.

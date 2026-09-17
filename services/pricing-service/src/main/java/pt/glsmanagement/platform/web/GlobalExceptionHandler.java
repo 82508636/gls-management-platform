@@ -25,31 +25,31 @@ public class GlobalExceptionHandler {
             MissingPathVariableException.class, HandlerMethodValidationException.class,
             MaxUploadSizeExceededException.class})
     ResponseEntity<ApiError> badRequest(Exception exception) {
-        log.debug("Request validation failed", exception);
+        log.debug("Request validation failed error={}", exception.getClass().getSimpleName());
         return response(HttpStatus.BAD_REQUEST, "Não foi possível validar os dados enviados.");
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<ApiError> unsupportedMediaType(HttpMediaTypeNotSupportedException exception) {
-        log.debug("Unsupported media type", exception);
+        log.debug("Unsupported media type error={}", exception.getClass().getSimpleName());
         return response(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "O formato do pedido não é suportado.");
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     ResponseEntity<ApiError> methodNotAllowed(HttpRequestMethodNotSupportedException exception) {
-        log.debug("Unsupported HTTP method", exception);
+        log.debug("Unsupported HTTP method error={}", exception.getClass().getSimpleName());
         return response(HttpStatus.METHOD_NOT_ALLOWED, "A operação solicitada não está disponível.");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ApiError> notFound(NoResourceFoundException exception) {
-        log.debug("Resource not found", exception);
+        log.debug("Resource not found error={}", exception.getClass().getSimpleName());
         return response(HttpStatus.NOT_FOUND, "Não foi possível encontrar o recurso solicitado.");
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> unexpected(Exception exception) {
-        log.error("Unhandled request failure", exception);
+        log.error("Unhandled request failure error={}", exception.getClass().getSimpleName());
         return response(HttpStatus.INTERNAL_SERVER_ERROR, "Não foi possível concluir o pedido.");
     }
 
@@ -57,5 +57,4 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(status).body(ApiError.of(status.value(), message));
     }
 }
-
 

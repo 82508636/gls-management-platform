@@ -35,7 +35,7 @@
       "name": "LTFT JML Backend Service",
       "enabled": true,
       "publicClient": false,
-      "secret": "local-jml-secret-change-me",
+      "secret": "${KEYCLOAK_JML_CLIENT_SECRET}",
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,

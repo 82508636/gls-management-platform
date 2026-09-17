@@ -3,16 +3,6 @@ import { randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 
 const requireFromFrontend = createRequire(new URL('../frontend/package.json', import.meta.url))
-let chromium
-try {
-  ;({ chromium } = requireFromFrontend('playwright'))
-} catch {
-  try {
-    ;({ chromium } = createRequire(import.meta.url)('playwright'))
-  } catch {
-    throw new Error('Playwright não está disponível. Instale-o no frontend ou configure NODE_PATH para um runtime que o disponibilize.')
-  }
-}
 
 const keycloakUrl = process.env.KEYCLOAK_BASE_URL ?? 'http://localhost:8180'
 const appUrl = process.env.E2E_APP_URL ?? 'http://localhost:5173'
@@ -20,6 +10,20 @@ const realm = process.env.KEYCLOAK_REALM ?? 'ltft'
 const adminUsername = process.env.KEYCLOAK_ADMIN
 const adminPassword = process.env.KEYCLOAK_ADMIN_PASSWORD
 const executablePath = process.env.PLAYWRIGHT_EXECUTABLE_PATH
+const gatewayOnly = process.env.E2E_GATEWAY_ONLY === 'true'
+
+let chromium
+if (!gatewayOnly) {
+  try {
+    ;({ chromium } = requireFromFrontend('playwright'))
+  } catch {
+    try {
+      ;({ chromium } = createRequire(import.meta.url)('playwright'))
+    } catch {
+      throw new Error('Playwright não está disponível. Instale-o no frontend ou configure NODE_PATH para um runtime que o disponibilize.')
+    }
+  }
+}
 
 if (!adminUsername || !adminPassword) {
   throw new Error('Defina KEYCLOAK_ADMIN e KEYCLOAK_ADMIN_PASSWORD para executar os testes E2E.')
@@ -204,12 +208,14 @@ try {
     stdio: 'inherit',
     env: { ...process.env, E2E_USERNAME: `e2e-admin-${runId}`, E2E_PASSWORD: password },
   })
-  browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : { channel: 'chrome' }) })
-  for (const role of roles) {
-    await testRole(browser, role)
-    console.log(`PASS ${role}`)
+  if (!gatewayOnly) {
+    browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : { channel: 'chrome' }) })
+    for (const role of roles) {
+      await testRole(browser, role)
+      console.log(`PASS ${role}`)
+    }
+    console.log('PASS autenticação, autorização, refresh/deep-link e logout')
   }
-  console.log('PASS autenticação, autorização, refresh/deep-link e logout')
 } finally {
   if (browser) await browser.close()
   if (token) await cleanupUsers(token)

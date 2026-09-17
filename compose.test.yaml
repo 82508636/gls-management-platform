@@ -1,0 +1,91 @@
+name: gls-management-platform-test
+
+x-test-postgres: &test-postgres
+  cpus: "${TEST_POSTGRES_CPUS:-0.30}"
+  mem_limit: "${TEST_POSTGRES_MEMORY:-224m}"
+  command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=40", "-c", "work_mem=2MB"]
+
+x-test-spring-service: &test-spring-service
+  cpus: "${TEST_SERVICE_CPUS:-0.75}"
+  mem_limit: "${TEST_SERVICE_MEMORY:-512m}"
+  environment:
+    JAVA_TOOL_OPTIONS: "${TEST_JAVA_TOOL_OPTIONS:--Xms64m -Xmx288m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+
+services:
+  alloy:
+    environment:
+      COMPOSE_PROJECT: gls-management-platform-test
+  grafana:
+    ports: ['127.0.0.1:3000:3000']
+    volumes: ['grafana-test-data:/var/lib/grafana']
+    environment:
+      PROMETHEUS_SCRAPE_INTERVAL: 5s
+  prometheus:
+    ports: ['127.0.0.1:9091:9090']
+    # Test history is disposable and never shares the development volume.
+    tmpfs: ['/prometheus:size=256m,uid=65534,gid=65534,mode=0700']
+    mem_limit: 512m
+    environment:
+      PROMETHEUS_SCRAPE_INTERVAL: 5s
+      PROMETHEUS_SCRAPE_TIMEOUT: 3s
+      PROMETHEUS_RETENTION_TIME: 1h
+      PROMETHEUS_RETENTION_SIZE: 64MB
+  redis:
+    cpus: "${TEST_REDIS_CPUS:-0.20}"
+    mem_limit: "${TEST_REDIS_MEMORY:-96m}"
+  pickup-postgres:
+    <<: *test-postgres
+    tmpfs: ["/var/lib/postgresql/data"]
+  customer-postgres:
+    <<: *test-postgres
+    tmpfs: ["/var/lib/postgresql/data"]
+  workforce-postgres:
+    <<: *test-postgres
+    tmpfs: ["/var/lib/postgresql/data"]
+  identity-postgres:
+    <<: *test-postgres
+    tmpfs: ["/var/lib/postgresql/data"]
+  catalog-postgres:
+    <<: *test-postgres
+    tmpfs: ["/var/lib/postgresql/data"]
+  pricing-postgres:
+    <<: *test-postgres
+    tmpfs: ["/var/lib/postgresql/data"]
+  shipment-postgres:
+    <<: *test-postgres
+    tmpfs: ["/var/lib/postgresql/data"]
+  keycloak:
+    cpus: "${TEST_KEYCLOAK_CPUS:-1.00}"
+    mem_limit: "${TEST_KEYCLOAK_MEMORY:-896m}"
+    environment:
+      JAVA_OPTS_KC_HEAP: "${TEST_KEYCLOAK_JAVA_OPTS:--Xms96m -Xmx512m}"
+    ports: ["127.0.0.1:8180:8080"]
+  pickup-service:
+    <<: *test-spring-service
+  customer-service:
+    <<: *test-spring-service
+  workforce-service:
+    <<: *test-spring-service
+  identity-service:
+    <<: *test-spring-service
+  catalog-service:
+    <<: *test-spring-service
+  pricing-service:
+    <<: *test-spring-service
+  shipment-service:
+    <<: *test-spring-service
+  api-gateway:
+    cpus: "${TEST_GATEWAY_CPUS:-0.75}"
+    mem_limit: "${TEST_GATEWAY_MEMORY:-512m}"
+    environment:
+      JAVA_TOOL_OPTIONS: "${TEST_GATEWAY_JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=80m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+    ports: ["127.0.0.1:8090:8090"]
+
+volumes:
+  grafana-test-data:
+
+secrets:
+  grafana_admin_password:
+    file: ./.secrets/grafana-test-admin-password
+  grafana_secret_key:
+    file: ./.secrets/grafana-test-secret-key

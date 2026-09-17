@@ -23,7 +23,9 @@ class RemoteCustomerReferenceLookup implements CustomerReferenceLookup {
         var requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(connectTimeout);
         requests.setReadTimeout(readTimeout);
-        customer = RestClient.builder().baseUrl(baseUrl).requestFactory(requests).build();
+        customer = RestClient.builder().baseUrl(baseUrl).requestFactory(requests)
+                .requestInterceptor(new pt.glsmanagement.observability.InternalCorrelationInterceptor("customer-service"))
+                .build();
     }
 
     @Override

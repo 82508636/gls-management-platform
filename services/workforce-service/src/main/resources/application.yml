@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${WORKFORCE_DATABASE_URL:jdbc:postgresql://localhost:5435/workforce}
     username: ${WORKFORCE_DATABASE_USERNAME:workforce}
-    password: ${WORKFORCE_DATABASE_PASSWORD:workforce_local}
+    password: ${WORKFORCE_DATABASE_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:
@@ -30,7 +30,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        http.server.requests: 100ms,500ms,1s,5s
 
 app:
   cors:
@@ -40,3 +46,6 @@ ltft:
   security:
     identity:
       base-url: ${IDENTITY_SERVICE_URL:http://localhost:8084}
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"

@@ -13,6 +13,16 @@ JWT, do JML e das roles. Esta defesa em profundidade evita que um acesso direto 
 
 ## Rotas publicadas
 
+Métricas P1.4.1: o listener de gestão está em `api-gateway:9090`, apenas na rede Docker.
+A prontidão pública é `http://localhost:8090/readyz`; o endpoint Prometheus não é exposto
+na porta 8090. Ver [OBSERVABILITY.md](OBSERVABILITY.md) para contratos e validação.
+
+O filtro global `DedupeResponseHeader` mantém um único `Access-Control-Allow-Origin` e
+`Access-Control-Allow-Credentials`: o Gateway e os serviços servlet aplicam CORS e a duplicação
+fazia o browser rejeitar respostas HTTP 200. O E2E da validação fiscal envia `Origin`, verifica
+o preflight e exige uma única origem na resposta autenticada. Um teste sem `Origin` não cobre
+esta falha. A lista de origens autorizadas continua definida em `CORS_ALLOWED_ORIGINS`.
+
 | Rota | Destino |
 |---|---|
 | `/api/pickup-points/**` | `pickup-service` |
@@ -21,10 +31,10 @@ JWT, do JML e das roles. Esta defesa em profundidade evita que um acesso direto 
 | `/api/admin/users/**` | `identity-service` |
 | `/api/operational-services/**`, `/api/service-groups/**`, `/api/billing/zones/**` | `catalog-service` |
 | `/api/pricing/**` | `pricing-service` |
-| `/api/shipments/**`, `/api/customers/{id}/services` | backend legado |
+| `/api/shipments/**`, `/api/customers/{id}/services` | `shipment-service` |
 
-A rota específica `/api/customers/{id}/services` precede a rota geral de Clientes para manter o workflow de Envios no
-backend legado durante a migração.
+A rota específica `/api/customers/{id}/services` precede a rota geral de Clientes para encaminhar a conta do cliente
+para o `shipment-service`.
 
 ## Políticas transversais implementadas
 
@@ -32,6 +42,8 @@ backend legado durante a migração.
 - CORS restrito às origens configuradas;
 - limite de 2 MB por pedido e 16 KB para cabeçalhos;
 - timeout de ligação de 2 segundos e resposta de 10 segundos por defeito;
+- timeout HTTP e do circuit breaker de 18 segundos para a rota de Clientes, permitindo que as tentativas limitadas
+  ao VIES terminem e devolvam o estado controlado `UNAVAILABLE` em vez de um `503` prematuro;
 - cabeçalhos HTTP seguros;
 - contrato JSON comum para erros do gateway e respostas de erro dos serviços, sem detalhes internos;
 - criação ou validação de `X-Correlation-ID`, propagado ao serviço e devolvido ao cliente;
@@ -60,18 +72,19 @@ são expostos por CORS para diagnóstico pelo cliente web.
 - `API_GATEWAY_PORT=8090`
 - `GATEWAY_CONNECT_TIMEOUT_MS=2000`
 - `GATEWAY_RESPONSE_TIMEOUT=10s`
+- `GATEWAY_CIRCUIT_BREAKER_TIMEOUT=8s`
+- `GATEWAY_CUSTOMER_CIRCUIT_BREAKER_TIMEOUT=18s`
 - `GATEWAY_MAX_REQUEST_SIZE=2MB`
 - `GATEWAY_MAX_HEADER_SIZE=16KB`
 - `GATEWAY_RATE_LIMIT_REPLENISH=20`
 - `GATEWAY_RATE_LIMIT_BURST=40`
-- `GATEWAY_IDENTITY_TIMEOUT=2s`
+- `GATEWAY_IDENTITY_TIMEOUT=5s` — margem para arranque e ambientes de desenvolvimento com CPU limitada; a decisão JML continua síncrona e *fail closed*.
 - `GATEWAY_REFERENCE_CACHE_TTL=30s`
 - `GATEWAY_REFERENCE_CACHE_MAX_ENTRIES=256`
 - `REDIS_TIMEOUT=2s`
-- `LEGACY_BACKEND_URL=http://host.docker.internal:8080` dentro do Compose
+- `SHIPMENT_SERVICE_URL=http://shipment-service:8087` dentro do Compose
 
-O backend legado deve estar ativo na porta `8080` para os endpoints de Envios. Os restantes destinos usam os nomes dos
-serviços da rede Compose.
+Todos os destinos usam os nomes dos serviços da rede Compose; não existe fallback para o backend legado.
 
-No Compose local, as portas dos serviços continuam publicadas para diagnóstico. Em produção, apenas a porta do
-gateway deve ficar acessível externamente; as portas dos serviços devem permanecer exclusivas da rede interna.
+No Compose local, apenas o gateway e o Keycloak publicam portas no loopback. As portas dos microserviços, bases de
+dados e Redis permanecem exclusivas da rede interna e os respetivos logs são consultados através do Compose.

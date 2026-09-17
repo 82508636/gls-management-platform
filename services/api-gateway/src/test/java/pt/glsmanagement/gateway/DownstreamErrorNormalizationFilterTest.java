@@ -15,6 +15,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class DownstreamErrorNormalizationFilterTest {
     @Test
+    void downstreamCannotReplaceTheCanonicalErrorReference() {
+        var writer = new GatewayErrorResponseWriter(new ObjectMapper().findAndRegisterModules());
+        var errors = new DownstreamErrorNormalizationFilter(writer);
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/customers")
+                .header(CorrelationIdFilter.HEADER, "canonical-id"));
+        StepVerifier.create(new CorrelationIdFilter().filter(exchange, correlated ->
+                errors.filter(correlated, current -> {
+                    current.getResponse().getHeaders().set(CorrelationIdFilter.HEADER, "wrong-id");
+                    current.getResponse().setStatusCode(HttpStatus.BAD_GATEWAY);
+                    return current.getResponse().setComplete();
+                }))).verifyComplete();
+        assertThat(exchange.getResponse().getBodyAsString().block()).contains("canonical-id").doesNotContain("wrong-id");
+        assertThat(exchange.getResponse().getHeaders().getFirst(CorrelationIdFilter.HEADER)).isEqualTo("canonical-id");
+    }
+    @Test
     void replacesDownstreamErrorsAndDoesNotLeakTheirBody() {
         var writer = new GatewayErrorResponseWriter(new ObjectMapper().findAndRegisterModules());
         var filter = new DownstreamErrorNormalizationFilter(writer);
