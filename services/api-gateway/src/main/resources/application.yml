@@ -93,7 +93,7 @@ spring:
             - id: catalog-service
               uri: ${CATALOG_SERVICE_URL:http://localhost:8085}
               predicates:
-                - Path=/api/operational-services/**,/api/service-groups/**,/api/billing/zones/**
+                - Path=/api/operational-services/**,/api/service-groups/**,/api/billing/zones/**,/api/additional-fees/**,/api/suppliers/**
               filters:
                 - name: CircuitBreaker
                   args: { name: catalogService }

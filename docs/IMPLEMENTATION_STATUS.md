@@ -303,10 +303,73 @@ de queries não a substitui. Comandos em [JML_VIES_METRICS.md](JML_VIES_METRICS.
   de inspect pelo coletor; sem endpoint de escrita ou porta pública.
 
 Não declarar a iniciativa inteira fechada antes do E2E pendente.
+Atualização 21/09/2026: imagens reconstruídas e scrapes internos dos oito serviços,
+proteção dos endpoints técnicos e contratos JML/VIES com tráfego real aprovados.
+Pedidos autenticados simultâneos correlacionados em Gateway/Identity/Customer,
+referência nos erros e sentinelas de dados sensíveis aprovados. As dez rotas GET
+e VIES (`VALID`) passaram numa execução com serviços inicializados e teto de
+1 CPU em Gateway/Identity. Não equivale a aprovação da suite completa: foram
+reproduzidos 503 JML com 0,5 CPU e 504 nos primeiros acessos a serviços de negócio.
+O E2E revelou também uma cache de referências inoperante (decorator instalado
+depois do filtro de escrita Netty); correção e dois testes Java aprovados,
+validada na nova imagem em execução em 22/09. O teste da cache passou a
+fazer duas leituras consecutivas, sem depender do tempo gasto no VIES.
+
+Atualização 22/09: Grafana autenticado, datasource/dashboard provisionados e
+consulta aos oito serviços aprovados. A suite API avançou além da cache, mas a
+rajada de 80 pedidos produziu 26 respostas 200 e 54 respostas 500; teste de carga
+reprovado, sem aprovação global do P1.4.9. Foram adicionados diagnóstico seguro
+por classe de exceção e mapeamento de BulkheadFullException para 503 (não 429:
+capacidade esgotada e quota de pedidos são situações distintas). Sete testes
+Java direcionados passaram. Na nova imagem, a rajada devolveu 28 respostas 200
+e 52 respostas 503; os logs confirmaram `BulkheadFullException`. O mapeamento
+incorreto para 500 foi corrigido, mas o E2E de carga continua reprovado: não
+houve 429. Falta calibrar/testar separadamente quota Redis e limite de concorrência,
+sem desativar proteções nem aceitar 503 como aprovação do teste existente.
+O modo browser-only permite diagnosticar a matriz independentemente,
+sem ocultar nem aprovar a falha da suite API/carga.
+Matriz browser-only aprovada nos seis perfis (ADMIN, OPERATOR, ACCOUNTING,
+CUSTOMER, DRIVER, FRONT_DESK), incluindo ciclo JML, refresh/deep-link e logout,
+após inicialização. A primeira tentativa após reinício falhou no POST JML por
+timeout; a passagem seguinte não elimina esse defeito de arranque a frio.
+
 Comandos, resultados, recursos e limitações:
 [OBSERVABILITY_REMAINING.md](OBSERVABILITY_REMAINING.md).
 
 ## Blocos de versionamento
+
+### Fornecedores — dados gerais (23/09/2026)
+
+- [x] Substituir o ecrã Stand by por listagem, pesquisa, criação, edição e desativação.
+- [x] Categorias geríveis, código automático, auditoria e concorrência otimista.
+- [x] Dados fiscais/contactos/expedição/pagamento, IBAN/SWIFT e agências Fafe/Taipas.
+- [x] Reutilizar VIES para preenchimento fiscal sem sobrescrever alterações durante a consulta.
+- [x] Persistência no catalog-service, migration V3 aditiva e encaminhamento pelo Gateway.
+- [x] ADMIN escreve; ADMIN/ACCOUNTING consultam, incluindo proteção de HEAD.
+- [x] Build frontend e 18 testes Java selecionados aprovados (9 de fornecedores + 9 de taxas).
+- [x] Migration V3 aplicada e E2E browser/OIDC aprovado: criar categoria/fornecedor,
+  recarregar, editar/desativar, auditoria, versão desatualizada 409, agência/IBAN 422
+  e layout desktop/mobile. Dados temporários removidos pelo teste.
+- Observação: uma execução anterior recebeu 504 do Gateway; a repetição integral
+  passou sem alterar timeouts. Isto não encerra o problema transversal de latência.
+- Fora deste incremento: conta corrente, filiais, certificados/documentação, integração
+  de faturação e migração dos seletores existentes de transportadoras/taxas.
+- Contrato e comandos: `docs/SUPPLIERS.md`.
+- [x] Catálogo inicial com as 20 categorias distintas da referência, cores editáveis,
+  pesquisa/ordenação/paginação e desativação reversível. Migration V4 preserva entradas
+  existentes. Build frontend e 10 testes Java de fornecedores aprovados.
+- [x] E2E das categorias aprovado: 20 entradas sem duplicados, cor persistida/editável,
+  desativação/reativação e regressão de criação/edição de fornecedores. Limpeza dos
+  registos temporários concluída; Catálogo saudável.
+
+### Taxas adicionais — configuração comercial (22/09/2026)
+
+- Frontend em `/configuracao/taxas-adicionais`, com listagem e editor de duas abas.
+- Backend no Catálogo, migration V2, auditoria, controlo de versão e edição ADMIN.
+- Serviços/zonas existentes; GLS Taipas/GLS Fafe; seletores Todos persistidos como wildcards.
+- Regras de preços, condições E/OU, menus rápidos e opções de personalização guardadas.
+- Build frontend e nove testes Java aprovados; E2E de persistência/browser em validação.
+- Não aplica ainda taxas a envios nem calcula faturação; âmbito e API em [ADDITIONAL_FEES.md](ADDITIONAL_FEES.md).
 
 As alterações devem ser revistas e versionadas por blocos coerentes, sem misturar temporários de execução:
 

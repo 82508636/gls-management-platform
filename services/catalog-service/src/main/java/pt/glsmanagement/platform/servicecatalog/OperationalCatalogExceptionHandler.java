@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import pt.glsmanagement.platform.web.ApiError;
 import pt.glsmanagement.platform.customer.CustomerReferenceUnavailableException;
 
-@RestControllerAdvice(assignableTypes = {OperationalServiceController.class, ServiceGroupController.class})
+@RestControllerAdvice(assignableTypes = {OperationalServiceController.class, ServiceGroupController.class, AdditionalFeeController.class, SupplierController.class})
 class OperationalCatalogExceptionHandler {
     @ExceptionHandler(OperationalCatalogException.class)
     ResponseEntity<ApiError> handle(OperationalCatalogException exception) {
@@ -23,8 +23,8 @@ class OperationalCatalogExceptionHandler {
         return ResponseEntity.status(status).body(ApiError.of(status.value(), message));
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    ResponseEntity<ApiError> conflict(DataIntegrityViolationException exception) {
+    @ExceptionHandler({DataIntegrityViolationException.class, org.springframework.orm.ObjectOptimisticLockingFailureException.class})
+    ResponseEntity<ApiError> conflict(Exception exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiError.of(HttpStatus.CONFLICT.value(), "Não foi possível guardar a configuração."));
     }

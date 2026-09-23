@@ -32,6 +32,7 @@ import java.util.Map;
 @Configuration
 public class SecurityConfig {
     private static final String[] CATALOG_PATHS = {
+            "/api/additional-fees", "/api/additional-fees/**",
             "/api/operational-services", "/api/operational-services/**",
             "/api/service-groups", "/api/service-groups/**",
             "/api/billing/zones", "/api/billing/zones/**"
@@ -56,6 +57,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/suppliers", "/api/suppliers/**").hasAnyRole("ADMIN", "ACCOUNTING")
+                        .requestMatchers(HttpMethod.HEAD, "/api/suppliers", "/api/suppliers/**").hasAnyRole("ADMIN", "ACCOUNTING")
+                        .requestMatchers("/api/suppliers", "/api/suppliers/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, CATALOG_PATHS)
                                 .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
                         .requestMatchers(HttpMethod.HEAD, CATALOG_PATHS)
