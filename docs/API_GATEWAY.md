@@ -88,3 +88,61 @@ Todos os destinos usam os nomes dos serviços da rede Compose; não existe fallb
 
 No Compose local, apenas o gateway e o Keycloak publicam portas no loopback. As portas dos microserviços, bases de
 dados e Redis permanecem exclusivas da rede interna e os respetivos logs são consultados através do Compose.
+
+## Repetir o teste local da plataforma
+
+Na raiz do repositório, com os serviços e frontend ligados:
+
+```powershell
+node scripts/test-local-platform.mjs --gateway-only
+node scripts/test-local-platform.mjs
+```
+
+Para diagnosticar a matriz do browser independentemente de uma falha nos testes
+API/carga, usar `node scripts/test-local-platform.mjs --browser-only`. Este modo
+assinala explicitamente que a suite Gateway não foi executada; não fecha o E2E
+completo e não deve substituir o comando sem opções na validação final.
+
+O primeiro comando verifica API/autenticação/correlação; o segundo acrescenta
+a matriz de seis perfis e o ciclo JML no browser. Reutilizam a suite existente,
+criam utilizadores temporários e verificam a sua remoção. Os registos de auditoria
+JML ficam persistidos; não são alterados clientes ou envios existentes.
+As credenciais administrativas são lidas da configuração Compose sem serem
+impressas. Se tiverem sido alteradas no Keycloak, definir as variáveis de ambiente
+KEYCLOAK_ADMIN e KEYCLOAK_ADMIN_PASSWORD num ambiente local seguro.
+
+Para o browser, pode ser usado o Chrome instalado e um Playwright isolado:
+
+```powershell
+npm.cmd install --prefix work/e2e-runtime --no-save playwright@1.62.1
+```
+
+O helper deteta esse runtime e o Chrome no caminho habitual do Windows; também
+aceita PLAYWRIGHT_EXECUTABLE_PATH. Não altera as dependências do frontend.
+
+`docker compose up` ou reiniciar contentores não incorpora automaticamente
+alterações Java. Depois de atualizar o código, executar `scripts/start-local.cmd`
+sem `-SkipBuild`, ou reconstruir explicitamente as imagens antes de repetir o E2E.
+Não apagar volumes para atualizar imagens. Os healthchecks verdes, isoladamente,
+não validam pedidos autenticados ou o desempenho das rotas.
+
+### Arranque em máquinas de desenvolvimento com recursos limitados
+
+O `compose.dev.yaml` usa `-XX:TieredStopAtLevel=1` nos oito serviços Java para
+privilegiar o arranque e os primeiros pedidos. Esta opção limita a otimização JIT
+e pode reduzir o desempenho máximo em cargas prolongadas; não é uma configuração
+para benchmarks ou produção. O `compose.test.yaml` mantém a configuração própria.
+Os overrides `DEV_JAVA_TOOL_OPTIONS`, `DEV_CUSTOMER_JAVA_TOOL_OPTIONS` e
+`DEV_GATEWAY_JAVA_TOOL_OPTIONS` substituem integralmente os valores por defeito.
+O teto de CPU do Gateway e Identity é 1 CPU, configurável através de
+`DEV_GATEWAY_CPUS` e `DEV_IDENTITY_CPUS`; os restantes serviços mantêm 0,5 CPU.
+É um teto de utilização, não uma reserva permanente. Na validação local de 21/09,
+repor 0,5 CPU nestes dois componentes voltou a produzir timeouts JML mesmo após
+inicialização. Não foram aumentados os limites de memória nem os timeouts JML.
+Os atrasos dos primeiros pedidos aos serviços de negócio continuam a exigir
+validação própria; este ajuste não comprova a resolução do arranque a frio.
+
+As sondagens PowerShell de arranque usam `127.0.0.1`: nesta máquina, sondagens
+com `localhost` expiravam apesar de o mesmo endpoint responder pelo endereço
+IPv4. O endereço público OIDC continua a usar `localhost`; não alterar o issuer
+para contornar problemas nas sondagens.

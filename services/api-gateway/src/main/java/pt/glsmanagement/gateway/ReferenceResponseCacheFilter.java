@@ -31,6 +31,7 @@ final class ReferenceResponseCacheFilter implements GlobalFilter, Ordered {
     private final ConcurrentHashMap<String, CachedResponse> cache = new ConcurrentHashMap<>();
     private final Duration ttl;
     private final int maxEntries;
+    private static final String CACHE_KEY = ReferenceResponseCacheFilter.class.getName() + ".key";
 
     ReferenceResponseCacheFilter(
             @Value("${app.reference-cache.ttl:30s}") Duration ttl,
@@ -60,10 +61,18 @@ final class ReferenceResponseCacheFilter implements GlobalFilter, Ordered {
         }
         if (cached != null) cache.remove(key, cached);
 
+        exchange.getAttributes().put(CACHE_KEY, key);
+        return chain.filter(exchange);
+    }
+
+    ServerWebExchange captureResponse(ServerWebExchange exchange) {
+        if (exchange.getRequest().getMethod() != HttpMethod.GET
+                || !isReferencePath(exchange.getRequest().getPath().value())) return exchange;
         var decorated = new ServerHttpResponseDecorator(exchange.getResponse()) {
             @Override
             public Mono<Void> writeWith(Publisher<? extends DataBuffer> body) {
-                if (getStatusCode() == null || getStatusCode().value() != 200) return super.writeWith(body);
+                String key = exchange.getAttribute(CACHE_KEY);
+                if (key == null || getStatusCode() == null || getStatusCode().value() != 200) return super.writeWith(body);
                 return DataBufferUtils.join(Flux.from(body)).flatMap(joined -> {
                     byte[] bytes = new byte[joined.readableByteCount()];
                     joined.read(bytes);
@@ -79,7 +88,7 @@ final class ReferenceResponseCacheFilter implements GlobalFilter, Ordered {
                 });
             }
         };
-        return chain.filter(exchange.mutate().response(decorated).build());
+        return exchange.mutate().response(decorated).build();
     }
 
     private void evictIfFull() {
@@ -93,7 +102,8 @@ final class ReferenceResponseCacheFilter implements GlobalFilter, Ordered {
                 path.equals(prefix) || path.startsWith(prefix.endsWith("/") ? prefix : prefix + "/"));
     }
 
-    @Override public int getOrder() { return 0; }
+    // Run cache lookup after route security headers, rate limiting and circuit breakers.
+    @Override public int getOrder() { return 1000; }
 
     private record CachedResponse(byte[] body, org.springframework.http.MediaType contentType, Instant expiresAt) { }
 }

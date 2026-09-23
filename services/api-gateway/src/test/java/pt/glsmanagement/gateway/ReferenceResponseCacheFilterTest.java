@@ -23,11 +23,11 @@ class ReferenceResponseCacheFilterTest {
         var calls = new int[]{0};
 
         var first = exchange(HttpMethod.GET);
-        StepVerifier.create(filter.filter(first, current -> response(current, ++calls[0]))).verifyComplete();
+        StepVerifier.create(filter.filter(filter.captureResponse(first), current -> response(current, ++calls[0]))).verifyComplete();
         assertThat(first.getResponse().getHeaders().getFirst(ReferenceResponseCacheFilter.CACHE_HEADER)).isEqualTo("MISS");
 
         var second = exchange(HttpMethod.GET);
-        StepVerifier.create(filter.filter(second, current -> response(current, ++calls[0]))).verifyComplete();
+        StepVerifier.create(filter.filter(filter.captureResponse(second), current -> response(current, ++calls[0]))).verifyComplete();
         assertThat(second.getResponse().getBodyAsString().block()).isEqualTo("{\"call\":1}");
         assertThat(second.getResponse().getHeaders().getFirst(ReferenceResponseCacheFilter.CACHE_HEADER)).isEqualTo("HIT");
         assertThat(calls[0]).isEqualTo(1);
@@ -35,8 +35,16 @@ class ReferenceResponseCacheFilterTest {
         var mutation = exchange(HttpMethod.POST);
         StepVerifier.create(filter.filter(mutation, current -> Mono.empty())).verifyComplete();
         var afterMutation = exchange(HttpMethod.GET);
-        StepVerifier.create(filter.filter(afterMutation, current -> response(current, ++calls[0]))).verifyComplete();
+        StepVerifier.create(filter.filter(filter.captureResponse(afterMutation), current -> response(current, ++calls[0]))).verifyComplete();
         assertThat(calls[0]).isEqualTo(2);
+    }
+
+    @Test
+    void capturesBeforeNettyButLooksUpAfterRouteFilters() {
+        var cache = new ReferenceResponseCacheFilter(Duration.ofSeconds(30), 10);
+        assertThat(new ReferenceResponseCaptureFilter(cache).getOrder())
+                .isLessThan(org.springframework.cloud.gateway.filter.NettyWriteResponseFilter.WRITE_RESPONSE_FILTER_ORDER);
+        assertThat(cache.getOrder()).isEqualTo(1000);
     }
 
     private static MockServerWebExchange exchange(HttpMethod method) {

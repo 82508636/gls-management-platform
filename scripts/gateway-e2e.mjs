@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { verifyCorrelation } from './correlation-e2e.mjs'
+import { verifyReferenceCache } from './reference-cache-e2e.mjs'
 
 const keycloakUrl = process.env.KEYCLOAK_BASE_URL ?? 'http://localhost:8180'
 const gatewayUrl = process.env.GATEWAY_BASE_URL ?? 'http://localhost:8090'
@@ -101,6 +102,7 @@ async function accessToken() {
 }
 
 async function expectStatus(path, expected, token, options = {}) {
+  const started = performance.now()
   const headers = new Headers(options.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
   let response
@@ -114,7 +116,10 @@ async function expectStatus(path, expected, token, options = {}) {
     throw new Error(`${options.method ?? 'GET'} ${path}: falha de ligação ao gateway`, { cause: error })
   }
   if (response.status !== expected) {
-    throw new Error(`${options.method ?? 'GET'} ${path}: esperado ${expected}, recebido ${response.status}: ${await response.text()}`)
+    const suppliedId = response.headers.get('x-correlation-id') ?? ''
+    const reference = /^[A-Za-z0-9._:-]{1,100}$/.test(suppliedId) ? suppliedId : 'unavailable'
+    await response.arrayBuffer()
+    throw new Error(`${options.method ?? 'GET'} ${path}: esperado ${expected}, recebido ${response.status}; durationMs=${Math.round(performance.now() - started)}; traceId=${reference}`)
   }
   return response
 }
@@ -147,11 +152,18 @@ const allRoutes = [
 const routeFilter = process.env.E2E_ROUTES?.split(',').map(value => value.trim()).filter(Boolean)
 const routes = routeFilter?.length ? allRoutes.filter(route => routeFilter.includes(route.split('?')[0])) : allRoutes
 
+const routeFailures = []
 for (const route of routes) {
   console.log(`TEST GET ${route}`)
-  await expectStatus(route, 200, token)
-  console.log(`PASS GET ${route}`)
+  try {
+    await expectStatus(route, 200, token)
+    console.log(`PASS GET ${route}`)
+  } catch (error) {
+    routeFailures.push(error)
+    console.error(`FAIL GET ${route}: ${error.message}`)
+  }
 }
+if (routeFailures.length) throw new AggregateError(routeFailures, `${routeFailures.length} gateway routes failed; see FAIL entries above`)
 
 console.log('TEST POST /api/vat-validations')
 const browserOrigin = new URL(redirectUri).origin
@@ -215,10 +227,8 @@ try {
 }
 if (!oversizedHeaderRejected) throw new Error('O gateway aceitou um cabeçalho superior a 16 KB.')
 
-const cachedReference = await expectStatus('/api/reference-data/account-profiles', 200, token)
-if (cachedReference.headers.get('x-platform-cache') !== 'HIT') {
-  throw new Error('A cache segura de dados de referência não devolveu HIT no segundo pedido.')
-}
+await verifyReferenceCache(() => expectStatus('/api/reference-data/account-profiles', 200, token))
+console.log('PASS cache de referências: HIT e conteúdo idêntico em leituras consecutivas')
 
 const limitedResponses = await Promise.all(Array.from({ length: 80 }, () =>
   fetch(`${gatewayUrl}/api/customers?page=0&size=1`, {
@@ -227,12 +237,12 @@ const limitedResponses = await Promise.all(Array.from({ length: 80 }, () =>
   })))
 const limitedStatuses = limitedResponses.map(response => response.status)
 await Promise.all(limitedResponses.map(response => response.arrayBuffer()))
-if (!limitedStatuses.includes(429)) {
-  throw new Error(`O rate limiting não saturou: ${JSON.stringify(Object.groupBy(limitedStatuses, String))}`)
-}
+const statusCounts = Object.fromEntries(Object.entries(Object.groupBy(limitedStatuses, String))
+  .map(([status, responses]) => [status, responses.length]))
 if (limitedStatuses.some(status => status !== 200 && status !== 429)) {
-  throw new Error(`A saturação produziu estados inesperados: ${JSON.stringify(Object.groupBy(limitedStatuses, String))}`)
+  throw new Error(`A saturação produziu estados inesperados: ${JSON.stringify(statusCounts)}`)
 }
+if (!limitedStatuses.includes(429)) throw new Error(`O rate limiting não saturou: ${JSON.stringify(statusCounts)}`)
 console.log('PASS OIDC Authorization Code + PKCE')
 console.log('PASS 401 comum com traceId')
 console.log('PASS 403 comum com traceId')

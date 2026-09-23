@@ -98,7 +98,7 @@ Write-Host "A iniciar Keycloak..." -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) {
     throw "Não foi possível iniciar o Keycloak."
 }
-Wait-Http "Keycloak" "http://localhost:8180/realms/ltft/.well-known/openid-configuration"
+Wait-Http "Keycloak" "http://127.0.0.1:8180/realms/ltft/.well-known/openid-configuration"
 
 Write-Host "A iniciar microserviços e API Gateway..." -ForegroundColor Cyan
 & docker @composeArguments up --detach --wait api-gateway
@@ -106,9 +106,9 @@ if ($LASTEXITCODE -ne 0) {
     & docker @composeArguments ps --all
     throw "Não foi possível iniciar os microserviços e o API Gateway. Consulte '.\scripts\compose-dev.cmd logs'."
 }
-Wait-Http "API Gateway" "http://localhost:8090/readyz"
+Wait-Http "API Gateway" "http://127.0.0.1:8090/readyz"
 
-if (-not (Test-Http "http://localhost:5173")) {
+if (-not (Test-Http "http://127.0.0.1:5173")) {
     $frontendDirectory = Join-Path $repositoryRoot "frontend"
     $npm = (Get-Command npm.cmd -ErrorAction Stop).Source
     if (-not (Test-Path -LiteralPath (Join-Path $frontendDirectory "node_modules"))) {
@@ -133,7 +133,7 @@ if (-not (Test-Http "http://localhost:5173")) {
         -RedirectStandardError (Join-Path $runtimeDirectory "frontend.err.log")
     Set-Content -LiteralPath (Join-Path $runtimeDirectory "frontend.pid") -Value $frontendProcess.Id
 }
-Wait-Http "Frontend" "http://localhost:5173"
+Wait-Http "Frontend" "http://127.0.0.1:5173"
 
 Write-Host "" 
 Write-Host "LTFT Comand Center está operacional." -ForegroundColor Green

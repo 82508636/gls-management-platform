@@ -11,8 +11,9 @@ export async function verifyCorrelation({ gatewayUrl, token, secrets = [] }) {
       headers: { Authorization: `Bearer ${token}`, 'X-Correlation-ID': id, 'X-Diagnostic-Private': sentinel },
       signal: AbortSignal.timeout(20_000),
     })
-    if (response.status !== 200 || response.headers.get('x-correlation-id') !== id)
-      throw new Error('Correlation E2E: authenticated response or identifier mismatch')
+    const identifierMatches = response.headers.get('x-correlation-id') === id
+    if (response.status !== 200 || !identifierMatches)
+      throw new Error(`Correlation E2E: HTTP ${response.status}; identifierMatches=${identifierMatches}`)
     await response.arrayBuffer()
   }))
   const errorId = randomUUID()

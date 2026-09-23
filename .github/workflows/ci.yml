@@ -35,6 +35,8 @@ jobs:
         run: node --test scripts/correlation-contract.test.mjs
       - name: Dependency metrics contracts
         run: node --test scripts/dependency-metrics-contract.test.mjs
+      - name: E2E temporary user cleanup safety
+        run: node --test scripts/e2e-user-cleanup.test.mjs scripts/reference-cache-e2e.test.mjs
 
   security-e2e:
     runs-on: ubuntu-latest

@@ -20,7 +20,8 @@ x-dev-spring-service: &dev-spring-service
   mem_limit: "${DEV_SERVICE_MEMORY:-448m}"
   mem_reservation: "${DEV_SERVICE_MEMORY_RESERVATION:-256m}"
   environment:
-    JAVA_TOOL_OPTIONS: "${DEV_JAVA_TOOL_OPTIONS:--Xms64m -Xmx224m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+    # C1 compilation prioritises cold-start responsiveness on CPU-capped development hosts.
+    JAVA_TOOL_OPTIONS: "${DEV_JAVA_TOOL_OPTIONS:--Xms64m -Xmx224m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
 
 services:
   grafana:
@@ -69,11 +70,12 @@ services:
     # VIES loads HTTPS/TLS classes on first use, after the health check has passed.
     mem_limit: "${DEV_CUSTOMER_MEMORY:-512m}"
     environment:
-      JAVA_TOOL_OPTIONS: "${DEV_CUSTOMER_JAVA_TOOL_OPTIONS:--Xms64m -Xmx224m -Xss512k -XX:MaxMetaspaceSize=160m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+      JAVA_TOOL_OPTIONS: "${DEV_CUSTOMER_JAVA_TOOL_OPTIONS:--Xms64m -Xmx224m -Xss512k -XX:MaxMetaspaceSize=160m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
   workforce-service:
     <<: *dev-spring-service
   identity-service:
     <<: *dev-spring-service
+    cpus: "${DEV_IDENTITY_CPUS:-1.0}"
   catalog-service:
     <<: *dev-spring-service
   pricing-service:
@@ -81,11 +83,11 @@ services:
   shipment-service:
     <<: *dev-spring-service
   api-gateway:
-    cpus: "${DEV_GATEWAY_CPUS:-0.50}"
+    cpus: "${DEV_GATEWAY_CPUS:-1.0}"
     mem_limit: "${DEV_GATEWAY_MEMORY:-448m}"
     mem_reservation: "${DEV_GATEWAY_MEMORY_RESERVATION:-256m}"
     environment:
-      JAVA_TOOL_OPTIONS: "${DEV_GATEWAY_JAVA_TOOL_OPTIONS:--Xms64m -Xmx192m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=80m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+      JAVA_TOOL_OPTIONS: "${DEV_GATEWAY_JAVA_TOOL_OPTIONS:--Xms64m -Xmx192m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=80m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
     ports: ["127.0.0.1:8090:8090"]
 
 volumes:

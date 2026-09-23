@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { cleanupTemporaryUsers } from './e2e-user-cleanup.mjs'
 
 const requireFromFrontend = createRequire(new URL('../frontend/package.json', import.meta.url))
 
@@ -11,6 +12,8 @@ const adminUsername = process.env.KEYCLOAK_ADMIN
 const adminPassword = process.env.KEYCLOAK_ADMIN_PASSWORD
 const executablePath = process.env.PLAYWRIGHT_EXECUTABLE_PATH
 const gatewayOnly = process.env.E2E_GATEWAY_ONLY === 'true'
+const browserOnly = process.env.E2E_BROWSER_ONLY === 'true'
+if (gatewayOnly && browserOnly) throw new Error('Gateway-only and browser-only are mutually exclusive')
 
 let chromium
 if (!gatewayOnly) {
@@ -85,12 +88,12 @@ async function provisionUsers(token) {
   }
 }
 
-async function cleanupUsers(token) {
+async function cleanupUsers() {
+  // The original admin token may expire during browser/slow-host tests.
+  const token = await adminToken()
   const headers = { Authorization: `Bearer ${token}` }
-  const response = await fetch(`${keycloakUrl}/admin/realms/${realm}/users?first=0&max=200`, { headers })
-  const generatedUsers = response.ok ? await response.json() : []
-  const ids = new Set([...createdUsers, ...generatedUsers.filter(user => user.username?.includes(runId)).map(user => user.id)])
-  await Promise.allSettled([...ids].map(id => fetch(`${keycloakUrl}/admin/realms/${realm}/users/${id}`, { method: 'DELETE', headers })))
+  const username = `e2e-jml-${runId}`
+  await cleanupTemporaryUsers({ keycloakUrl, realm, username, userIds: createdUsers, headers })
 }
 
 function assert(condition, message) {
@@ -204,7 +207,8 @@ let browser
 try {
   token = await adminToken()
   await provisionUsers(token)
-  execFileSync(process.execPath, ['scripts/gateway-e2e.mjs'], {
+  if (browserOnly) console.log('NOT RUN gateway API/load suite (--browser-only); this is not a full E2E approval')
+  else execFileSync(process.execPath, ['scripts/gateway-e2e.mjs'], {
     stdio: 'inherit',
     env: { ...process.env, E2E_USERNAME: `e2e-admin-${runId}`, E2E_PASSWORD: password },
   })
@@ -218,5 +222,5 @@ try {
   }
 } finally {
   if (browser) await browser.close()
-  if (token) await cleanupUsers(token)
+  if (token) await cleanupUsers()
 }

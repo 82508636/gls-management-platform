@@ -15,6 +15,7 @@ import java.util.concurrent.TimeoutException;
 @Component
 @Order(-2)
 final class GatewayExceptionHandler implements WebExceptionHandler {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GatewayExceptionHandler.class);
     private final GatewayErrorResponseWriter responseWriter;
 
     GatewayExceptionHandler(GatewayErrorResponseWriter responseWriter) {
@@ -27,6 +28,10 @@ final class GatewayExceptionHandler implements WebExceptionHandler {
             return Mono.error(failure);
         }
         HttpStatusCode status = statusFor(failure);
+        // Class names only: exception messages may contain tokens, URLs or payloads.
+        LOG.warn("request.failure traceId={} status={} error={}",
+                exchange.getResponse().getHeaders().getFirst(CorrelationIdFilter.HEADER),
+                status.value(), failure.getClass().getSimpleName());
         return responseWriter.write(exchange.getResponse(), status, GatewayErrorResponseWriter.messageFor(status));
     }
 
@@ -37,7 +42,8 @@ final class GatewayExceptionHandler implements WebExceptionHandler {
         if (hasCause(failure, ConnectException.class)) {
             return HttpStatus.SERVICE_UNAVAILABLE;
         }
-        if (hasNamedCause(failure, "CallNotPermittedException")) {
+        if (hasNamedCause(failure, "CallNotPermittedException")
+                || hasNamedCause(failure, "BulkheadFullException")) {
             return HttpStatus.SERVICE_UNAVAILABLE;
         }
         if (hasCause(failure, TimeoutException.class) || hasTimeoutCause(failure)) {

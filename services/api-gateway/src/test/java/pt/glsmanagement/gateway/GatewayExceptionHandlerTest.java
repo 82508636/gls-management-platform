@@ -71,6 +71,18 @@ class GatewayExceptionHandlerTest {
 
     private static final class CallNotPermittedException extends RuntimeException { }
 
+    @Test
+    void reportsCapacityExhaustionAsServiceUnavailableRatherThanAnInternalBug() {
+        var exchange = exchangeWithTraceId();
+        StepVerifier.create(handler.handle(exchange, new IllegalStateException(new BulkheadFullException())))
+                .verifyComplete();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(exchange.getResponse().getBodyAsString().block()).contains("request-123")
+                .doesNotContain("BulkheadFullException");
+    }
+
+    private static final class BulkheadFullException extends RuntimeException { }
+
     private static MockServerWebExchange exchangeWithTraceId() {
         var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/customers"));
         exchange.getResponse().getHeaders().set(CorrelationIdFilter.HEADER, "request-123");
