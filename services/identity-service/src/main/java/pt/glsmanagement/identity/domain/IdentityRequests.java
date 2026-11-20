@@ -11,6 +11,15 @@ record JoinerRequest(
         @NotBlank @Size(max = 100) String firstName,
         @NotBlank @Size(max = 100) String lastName,
         @NotNull PlatformRole role,
-        @NotBlank @Size(min = 12, max = 128) String temporaryPassword) {}
+        @NotBlank @Size(min = 12, max = 128) String temporaryPassword,
+        Boolean requirePasswordChange,
+        java.util.UUID collaboratorId) {
+    JoinerRequest(String username, String email, String firstName, String lastName,
+                  PlatformRole role, String temporaryPassword) {
+        this(username, email, firstName, lastName, role, temporaryPassword, true, null);
+    }
+    boolean passwordIsTemporary() { return requirePasswordChange == null || requirePasswordChange; }
+    @Override public String toString() { return "JoinerRequest[REDACTED]"; }
+}
 
 record MoverRequest(@NotNull PlatformRole role) {}

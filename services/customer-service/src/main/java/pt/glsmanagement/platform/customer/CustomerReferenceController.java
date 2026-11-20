@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/internal/v1/customers")
+@RequestMapping({"/internal/v1/customers", "/internal/v1/customer-service/customers"})
 class CustomerReferenceController {
     private final CustomerService service;
 

@@ -36,6 +36,8 @@ class OperationalService {
     @Column(name = "price_per_cubic_meter", nullable = false) private boolean pricePerCubicMeter;
     @Column(name = "price_per_dimensions", nullable = false) private boolean pricePerDimensions;
     @Column(name = "price_by_bracket", nullable = false) private boolean priceByBracket;
+    @Column(name = "volumetric_divisor", precision=15, scale=6) private BigDecimal volumetricDivisor;
+    @Column(name = "weight_rounding_step_kg", precision=13, scale=6) private BigDecimal weightRoundingStepKg;
 
     @Column(name = "total_volumes_min") private Integer totalVolumesMin;
     @Column(name = "total_volumes_max") private Integer totalVolumesMax;
@@ -142,6 +144,7 @@ class OperationalService {
         forcedCarrier = pricing.forcedCarrier(); vatMode = pricing.vatMode();
         pricePerVolume = pricing.pricePerVolume(); pricePerCubicMeter = pricing.pricePerCubicMeter();
         pricePerDimensions = pricing.pricePerDimensions(); priceByBracket = pricing.priceByBracket();
+        volumetricDivisor = pricing.volumetricDivisor(); weightRoundingStepKg = pricing.weightRoundingStepKg();
         totalVolumesMin = limits.totalVolumesMin(); totalVolumesMax = limits.totalVolumesMax();
         totalWeightMinKg = limits.totalWeightMinKg(); totalWeightMaxKg = limits.totalWeightMaxKg();
         pickupStart = schedule.pickupStart(); pickupEnd = schedule.pickupEnd();
@@ -189,6 +192,8 @@ class OperationalService {
     SalesCalculationRule salesCalculationRule() { return salesCalculationRule; } String forcedCarrier() { return forcedCarrier; }
     VatMode vatMode() { return vatMode; } boolean pricePerVolume() { return pricePerVolume; }
     boolean pricePerCubicMeter() { return pricePerCubicMeter; } boolean pricePerDimensions() { return pricePerDimensions; }
+    BigDecimal volumetricDivisor() { return volumetricDivisor; }
+    BigDecimal weightRoundingStepKg() { return weightRoundingStepKg; }
     boolean priceByBracket() { return priceByBracket; } Integer totalVolumesMin() { return totalVolumesMin; }
     Integer totalVolumesMax() { return totalVolumesMax; } BigDecimal totalWeightMinKg() { return totalWeightMinKg; }
     BigDecimal totalWeightMaxKg() { return totalWeightMaxKg; } LocalTime pickupStart() { return pickupStart; }

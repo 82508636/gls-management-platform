@@ -1,3 +1,4 @@
 @echo off
-docker compose -f "%~dp0..\compose.yaml" -f "%~dp0..\compose.test.yaml" %*
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0compose-test.ps1" %*
+exit /b %ERRORLEVEL%
 

@@ -30,6 +30,11 @@ class GatewayRoutesTest {
 
         assertThat(routes).isNotNull();
         assertThat(routes).extracting(RouteDefinition::getId).containsExactlyInAnyOrder(
+                "customer-service-explicit", "shipment-service-explicit", "pickup-service-explicit",
+                "workforce-service-explicit", "identity-service-explicit", "catalog-service-explicit",
+                "pricing-service-explicit", "catalog-domain",
+                "supplier-service-explicit", "supplier-service-catalog-alias", "supplier-service-legacy",
+                "fee-service-catalog-alias", "fee-service-legacy",
                 "shipment-customer-services",
                 "shipment-service",
                 "customer-service",
@@ -41,12 +46,47 @@ class GatewayRoutesTest {
     }
 
     @Test
+    void explicitServiceRoutesRewriteToExistingControllersAndKeepTheirCircuitBreaker() {
+        var routes = routeDefinitionLocator.getRouteDefinitions().collectList().block();
+        assertThat(routes).isNotNull();
+        for (String service : java.util.List.of("customer", "shipment", "pickup", "workforce", "identity", "catalog", "pricing")) {
+            var route = routes.stream().filter(r -> r.getId().equals(service + "-service-explicit")).findFirst().orElseThrow();
+            assertThat(route.getOrder()).isLessThan(0);
+            assertThat(route.getFilters()).anySatisfy(filter -> {
+                assertThat(filter.getName()).isEqualTo("RewritePath");
+                assertThat(filter.getArgs().values()).anyMatch(value -> value.contains("/api/" + service + "-service/"));
+            });
+            assertThat(route.getFilters()).anySatisfy(filter -> assertThat(filter.getName()).isEqualTo("CircuitBreaker"));
+        }
+    }
+
+    @Test
     void prioritizesShipmentCustomerServicesBeforeTheGeneralCustomerRoute() {
         var routesById = routeDefinitionLocator.getRouteDefinitions().collectList().block().stream()
                 .collect(Collectors.toMap(RouteDefinition::getId, Function.identity()));
 
         assertThat(routesById.get("shipment-customer-services").getOrder())
                 .isLessThan(routesById.get("customer-service").getOrder());
+    }
+
+    @Test
+    void supplierRoutesPrecedeTheCatalogueAndDefaultToTheCurrentService() {
+        var routes = routeDefinitionLocator.getRouteDefinitions().collectList().block().stream()
+                .collect(Collectors.toMap(RouteDefinition::getId, Function.identity()));
+        var supplier = routes.get("supplier-service-catalog-alias");
+        assertThat(supplier.getOrder()).isLessThan(routes.get("catalog-service-explicit").getOrder());
+        assertThat(supplier.getUri()).isEqualTo(routes.get("catalog-service").getUri());
+    }
+
+    @Test
+    void feeCompatibilityRoutesPrecedeCatalogueAndDefaultToTheCurrentService() {
+        var routes = routeDefinitionLocator.getRouteDefinitions().collectList().block().stream()
+                .collect(Collectors.toMap(RouteDefinition::getId, Function.identity()));
+        for (String id : java.util.List.of("fee-service-catalog-alias", "fee-service-legacy")) {
+            var route = routes.get(id);
+            assertThat(route.getOrder()).isLessThan(routes.get("catalog-service").getOrder());
+            assertThat(route.getUri()).isEqualTo(routes.get("catalog-service").getUri());
+        }
     }
 
     @Test

@@ -16,6 +16,9 @@ import java.util.UUID;
 @Entity
 @Table(name = "shipments")
 class Shipment {
+    @jakarta.persistence.Version private long revision;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name="edit_request",columnDefinition="jsonb") private ShipmentRequest editRequest;
     @Id private UUID id;
     @Column(name = "shipment_number", nullable = false, unique = true, length = 40) private String shipmentNumber;
     @Column(name = "external_reference", nullable = false, unique = true, length = 80) private String externalReference;
@@ -38,18 +41,24 @@ class Shipment {
     @Column(name = "shipment_date", nullable = false) private LocalDate shipmentDate;
     @Column(name = "due_date", nullable = false) private LocalDate dueDate;
     @Column(name = "parcel_count", nullable = false) private int parcelCount;
-    @Column(name = "actual_weight_kg", nullable = false, precision = 10, scale = 3) private BigDecimal actualWeightKg;
-    @Column(name = "volumetric_weight_kg", nullable = false, precision = 10, scale = 3) private BigDecimal volumetricWeightKg;
-    @Column(name = "chargeable_weight_kg", nullable = false, precision = 10, scale = 3) private BigDecimal chargeableWeightKg;
-    @Column(name = "length_cm", precision = 10, scale = 2) private BigDecimal lengthCm;
-    @Column(name = "width_cm", precision = 10, scale = 2) private BigDecimal widthCm;
-    @Column(name = "height_cm", precision = 10, scale = 2) private BigDecimal heightCm;
+    @Column(name = "actual_weight_kg", nullable = false, columnDefinition="numeric") private BigDecimal actualWeightKg;
+    @Column(name = "volumetric_weight_kg", nullable = false, columnDefinition="numeric") private BigDecimal volumetricWeightKg;
+    @Column(name = "chargeable_weight_kg", nullable = false, columnDefinition="numeric") private BigDecimal chargeableWeightKg;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name="weight_pieces",columnDefinition="jsonb") private java.util.List<ShipmentRequest.Piece> weightPieces;
+    @Column(name = "length_cm", columnDefinition="numeric") private BigDecimal lengthCm;
+    @Column(name = "width_cm", columnDefinition="numeric") private BigDecimal widthCm;
+    @Column(name = "height_cm", columnDefinition="numeric") private BigDecimal heightCm;
     @Column(name = "base_price", nullable = false, precision = 12, scale = 2) private BigDecimal basePrice;
     @Column(name = "fuel_surcharge", nullable = false, precision = 12, scale = 2) private BigDecimal fuelSurcharge;
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal subtotal;
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal vat;
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal total;
     @Column(nullable = false, length = 3) private String currency;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name="price_breakdown",columnDefinition="jsonb") private com.fasterxml.jackson.databind.JsonNode priceBreakdown;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name="form_details",columnDefinition="jsonb") private com.fasterxml.jackson.databind.JsonNode formDetails;
     @Enumerated(EnumType.STRING) @Column(name = "shipment_status", nullable = false, length = 20) private ShipmentStatus shipmentStatus;
     @Enumerated(EnumType.STRING) @Column(name = "payment_status", nullable = false, length = 20) private PaymentStatus paymentStatus;
     @Column(name = "paid_at") private OffsetDateTime paidAt;
@@ -84,6 +93,7 @@ class Shipment {
         shipment.dueDate = request.dueDate() == null ? request.shipmentDate().plusDays(30) : request.dueDate();
         shipment.parcelCount = request.parcelCount();
         shipment.actualWeightKg = quote.actualWeightKg();
+        shipment.weightPieces = request.pieces()==null?null:java.util.List.copyOf(request.pieces());
         shipment.volumetricWeightKg = quote.volumetricWeightKg();
         shipment.chargeableWeightKg = quote.chargeableWeightKg();
         shipment.lengthCm = request.lengthCm();
@@ -95,12 +105,44 @@ class Shipment {
         shipment.vat = quote.vat();
         shipment.total = quote.total();
         shipment.currency = quote.currency();
+        shipment.priceBreakdown = quote.breakdown()==null?null:quote.breakdown().deepCopy();
+        shipment.formDetails = request.formDetails()==null?null:request.formDetails().deepCopy();
         shipment.shipmentStatus = ShipmentStatus.CREATED;
         shipment.paymentStatus = request.paymentStatus();
         shipment.createdAt = OffsetDateTime.now(ZoneOffset.UTC);
         shipment.createdBy = actor;
         shipment.paidAt = request.paymentStatus() == PaymentStatus.PAID ? shipment.createdAt : null;
+        shipment.editRequest = request;
         return shipment;
+    }
+
+    long revision(){return revision;}
+    ShipmentRequest editRequest(){return editRequest;}
+    boolean editable(){return shipmentStatus==ShipmentStatus.CREATED && paymentStatus==PaymentStatus.PENDING;}
+    void notes(ShipmentController.Notes notes,com.fasterxml.jackson.databind.ObjectMapper mapper) {
+        var json=formDetails!=null&&formDetails.isObject()?(com.fasterxml.jackson.databind.node.ObjectNode)formDetails.deepCopy():mapper.createObjectNode();
+        json.put("driverName",notes.driverName());json.put("vehicleRegistration",notes.vehicleRegistration());
+        json.put("deliveryNotes",notes.deliveryNotes());json.put("internalNotes",notes.internalNotes());formDetails=json;
+        if(editRequest!=null){
+            var request=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.valueToTree(editRequest);
+            request.set("formDetails",json);
+            editRequest=mapper.convertValue(request,ShipmentRequest.class);
+        }
+    }
+    void replace(Shipment replacement) {
+        // Preserve identity, lifecycle and original attribution. Only editable data is copied.
+        customerId=replacement.customerId; customerCode=replacement.customerCode; customerName=replacement.customerName;
+        recipientId=replacement.recipientId;recipientCode=replacement.recipientCode;
+        recipientDesignation=replacement.recipientDesignation;recipientAddress=replacement.recipientAddress;
+        recipientPostalCode=replacement.recipientPostalCode;recipientLocality=replacement.recipientLocality;recipientCountry=replacement.recipientCountry;
+        pricingPlanId=replacement.pricingPlanId;pricingPlanCode=replacement.pricingPlanCode;pricingPlanVersion=replacement.pricingPlanVersion;
+        pricingRouteId=replacement.pricingRouteId;routeCode=replacement.routeCode;routeDesignation=replacement.routeDesignation;
+        shipmentDate=replacement.shipmentDate;dueDate=replacement.dueDate;
+        parcelCount=replacement.parcelCount;actualWeightKg=replacement.actualWeightKg;volumetricWeightKg=replacement.volumetricWeightKg;
+        chargeableWeightKg=replacement.chargeableWeightKg;weightPieces=replacement.weightPieces;
+        lengthCm=replacement.lengthCm;widthCm=replacement.widthCm;heightCm=replacement.heightCm;
+        basePrice=replacement.basePrice;fuelSurcharge=replacement.fuelSurcharge;subtotal=replacement.subtotal;vat=replacement.vat;total=replacement.total;
+        currency=replacement.currency;priceBreakdown=replacement.priceBreakdown;formDetails=replacement.formDetails;editRequest=replacement.editRequest;
     }
 
     UUID id() { return id; }
@@ -133,6 +175,8 @@ class Shipment {
     BigDecimal vat() { return vat; }
     BigDecimal total() { return total; }
     String currency() { return currency; }
+    com.fasterxml.jackson.databind.JsonNode priceBreakdown() { return priceBreakdown; }
+    com.fasterxml.jackson.databind.JsonNode formDetails() { return formDetails; }
     ShipmentStatus shipmentStatus() { return shipmentStatus; }
     PaymentStatus paymentStatus() { return paymentStatus; }
     OffsetDateTime paidAt() { return paidAt; }
@@ -146,5 +190,12 @@ class Shipment {
                         String routeDesignation, String destinationCountry, BigDecimal actualWeightKg,
                         BigDecimal volumetricWeightKg, BigDecimal chargeableWeightKg, BigDecimal basePrice,
                         BigDecimal fuelSurcharge, BigDecimal subtotal, BigDecimal vat, BigDecimal total,
-                        String currency) {}
+                        String currency,com.fasterxml.jackson.databind.JsonNode breakdown) {
+        PricingQuote(UUID planId,String planCode,int planVersion,UUID routeId,String routeCode,String routeDesignation,
+                String destinationCountry,BigDecimal actualWeightKg,BigDecimal volumetricWeightKg,BigDecimal chargeableWeightKg,
+                BigDecimal basePrice,BigDecimal fuelSurcharge,BigDecimal subtotal,BigDecimal vat,BigDecimal total,String currency) {
+            this(planId,planCode,planVersion,routeId,routeCode,routeDesignation,destinationCountry,actualWeightKg,volumetricWeightKg,
+                    chargeableWeightKg,basePrice,fuelSurcharge,subtotal,vat,total,currency,null);
+        }
+    }
 }

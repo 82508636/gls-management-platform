@@ -34,15 +34,31 @@ O comando `scripts\start-local.cmd` é a forma mais simples de iniciar os servi�
 O perfil de desenvolvimento conserva os dados entre reinícios. Para parar sem apagar os volumes, execute
 `scripts\compose-dev.cmd down`.
 
+Para ativar a fila RabbitMQ e capturar e-mails de teste no Mailpit, consulte
+[notificações locais](docs/NOTIFICATIONS_LOCAL.md). O Mailpit não envia e-mails reais.
+
 ### Consumo local de recursos
 
+O Identity só fica saudável depois de validar um token da conta técnica JML e
+inicializar a leitura de estado de acesso. Credenciais técnicas incorretas impedem
+o arranque; verifique a configuração em vez de desativar a validação. O Keycloak
+dev/test anuncia sempre `http://localhost:8180` como hostname público, coerente
+com o issuer dos serviços, mesmo quando o token é obtido pela rede Docker.
+Não foram introduzidos caches de autorização: a revogação continua a ser verificada
+em cada decisão. Teste do primeiro login: `node scripts/ltft-agency-e2e.mjs --cold-login-only`
+(executar depois de reiniciar as JVM, antes de usar o frontend).
+
 O perfil de desenvolvimento aplica limites a todos os contentores para evitar que a topologia ocupe o computador
-inteiro. Por omissão, cada microserviço usa no máximo `0.50` CPU e `448 MB`, cada PostgreSQL `0.20` CPU e `192 MB`,
-o API Gateway `0.50` CPU e `448 MB`, o Keycloak `1.00` CPU e `768 MB`, e o Redis `0.10` CPU e `96 MB`. PostgreSQL
+inteiro. Por omissão, os microserviços têm limite de `0.50` CPU e `448 MB`, com exceções:
+Catalog e Workforce permitem `2.00` CPUs para não estrangular as primeiras operações autenticadas;
+Identity permite `1.00` CPU e Customer tem `512 MB`. Cada PostgreSQL permite `0.20` CPU e `192 MB`,
+o API Gateway `1.00` CPU e `448 MB`, o Keycloak `1.00` CPU e `768 MB`, e o Redis `0.10` CPU e `96 MB`. PostgreSQL
 usa buffers e ligações adequados a desenvolvimento, e as JVM têm heap, metaspace, memória direta e stack limitados.
 
 Os valores podem ser ajustados em `.env` através das variáveis `DEV_SERVICE_*`, `DEV_POSTGRES_*`, `DEV_GATEWAY_*`,
-`DEV_KEYCLOAK_*` e `DEV_REDIS_*` documentadas em `.env.example`. Depois de alterar limites, recrie os contentores:
+`DEV_CATALOG_CPUS`, `DEV_WORKFORCE_CPUS`, `DEV_IDENTITY_CPUS`, `DEV_CUSTOMER_*`,
+`DEV_KEYCLOAK_*` e `DEV_REDIS_*` documentadas em `.env.example`. CPU é um teto, não uma reserva:
+serviços ociosos não consomem automaticamente esse valor. Depois de alterar limites, recrie os contentores:
 
 ```powershell
 .\scripts\compose-dev.cmd up --detach --force-recreate
@@ -122,7 +138,7 @@ Get-Content -LiteralPath .\scripts\seed-local-fake-customers.sql -Raw |
   .\scripts\compose-dev.cmd exec -T customer-postgres psql -U customer -d customer
 ```
 
-O seed cria 100 clientes por agência, com códigos sequenciais, NIFs numéricos com checksum português válido e uma combinação de estados ativos/inativos. Reexecuções substituem exclusivamente os registos identificados por `FAKE-SEED-*`; clientes reais são preservados. Este script é apenas para ambientes locais e não faz parte das migrations Flyway de produção.
+O seed cria até 200 clientes da agência única LTFT, com códigos sequenciais, NIFs com checksum português e estados ativos/inativos. Reexecuções ignoram os registos `FAKE-SEED-*` já existentes, sem apagar clientes nem envios. É exclusivo para testes locais; não executa a sincronização cliente–destinatário da API e pode deixar intervalos na numeração.
 
 ### Gestão JML
 
@@ -132,7 +148,7 @@ O backend usa o cliente confidencial `ltft-jml-service`. Num realm já existente
 
 O primeiro módulo funcional permite criar, listar e editar clientes em `http://localhost:5173/clientes`. A API paginada está disponível em `/api/customers`, com um máximo de 50 clientes por pedido. A pesquisa é executada no backend através de `query` e pode ser combinada com o filtro booleano `active`; código, designação, NIF, contactos, localidade e agência são pesquisáveis.
 
-A ficha de cliente separa dados gerais/contactos dos dados de faturação. São obrigatórios a designação para expedição, a agência (`LTFT01` Fafe ou `LTFT02` Taipas) e o NIF. O código interno de seis dígitos fica bloqueado no formulário e é atribuído apenas quando a criação é aprovada: começa por `1` em Fafe e por `2` nas Taipas, seguindo um contador transacional independente por agência. Código e agência tornam-se imutáveis após a criação. Cód. Conta, Ref. Faturação e câmbio permanecem opcionais e em avaliação; não existe integração com o Enovo.
+A ficha de cliente separa dados gerais/contactos dos dados de faturação. A identificação é LTFT em toda a plataforma, sem distinguir Fafe/Taipas por agência. O código interno de seis dígitos é atribuído na criação por um contador transacional único, sem prefixo geográfico (base vazia: `000001`). A migração preserva os códigos/IDs existentes e inicia o contador acima dos códigos já usados/reservados. Cód. Conta, Ref. Faturação e câmbio permanecem opcionais e em avaliação; não existe integração com o Enovo. A futura distinção por fornecedores ainda não foi implementada. Ver `docs/LTFT_UNIFICATION.md`.
 
 ### Validação de NIF e VIES
 
@@ -172,17 +188,32 @@ O modelo, as regras e os endpoints estão documentados em [`docs/PRICING.md`](do
 - Serviço de envios apenas: `.\scripts\mvn-docker.cmd -pl services/shipment-service -am clean test`
 - Frontend: `cd frontend && npm run build`
 
-Para uma topologia integrada descartável, separada dos dados de desenvolvimento:
+Para planear e executar uma topologia integrada descartável, separada dos dados de desenvolvimento:
 
 ```powershell
-.\scripts\compose-test.cmd up --detach --build --wait api-gateway
-# executar os testes integrados/E2E
-.\scripts\compose-test.cmd down --volumes
+.\scripts\run-isolated-stack.ps1          # pré-verificação, sem parar serviços
+.\scripts\run-isolated-stack.ps1 -Execute # pausa controlada, testes e reposição
 ```
 
-O projeto Compose de testes chama-se `gls-management-platform-test`; as bases PostgreSQL usam `tmpfs` e começam
-vazias em cada execução. O perfil também tem limites próprios, ligeiramente superiores aos de desenvolvimento para
-reduzir instabilidade durante E2E. Não deve ser usado para trabalho manual cujos dados devam sobreviver ao `down`.
+O projeto Compose de testes chama-se `gls-management-platform-test`; as bases PostgreSQL e os dados do Keycloak usam
+`tmpfs` e são descartados quando os respetivos contentores de teste param. Não deve ser usado para trabalho manual.
+O comando faz o build de forma sequencial e usa limites de memória próprios. A execução completa exige Docker com
+pelo menos 3,5 GiB e recusa arrancar se encontrar contentores de outros projetos em execução. A pré-verificação não
+garante que a memória do computador esteja disponível durante toda a execução.
+
+Os testes integrados de escrita verificam os contentores, as redes e as bases temporárias antes de arrancar; se o
+isolamento não puder ser confirmado, recusam executar. O perfil de testes usa as mesmas portas locais `8090` e `8180`
+da aplicação de trabalho. Para não voltar a sobrecarregar o Docker, o comando com `-Execute` pausa os serviços da
+aplicação de trabalho que estavam ligados e tenta repô-los no fim, incluindo em caso de falha. A pausa é real: combine
+primeiro com quem estiver a usar a aplicação. Para obter um resumo com **APROVADO**, **FALHADO** e **NÃO EXECUTADO**:
+
+```powershell
+node scripts/run-isolated-tests.mjs
+```
+
+O comando executa testes simulados sem escrita e só executa testes integrados se a topologia isolada estiver ativa.
+Um resultado não executado não significa que o teste tenha passado. Os testes existentes podem precisar de atualização
+para acompanhar alterações nas interfaces ou nos dados de exemplo.
 
 O runner Maven usa Maven 3.9.11 e Java 21 dentro de Docker, reutiliza o volume
 `ltft-maven-cache` e aceita os mesmos goals e opções do comando `mvn`. Desta forma,

@@ -13,8 +13,13 @@ class AdditionalFeeService {
     private final AdditionalFeeRepository fees;
     private final OperationalServiceRepository services;
     private final BillingZoneLookup zones;
+    private final SupplierRepository suppliers;
     AdditionalFeeService(AdditionalFeeRepository fees, OperationalServiceRepository services, BillingZoneLookup zones) {
-        this.fees=fees; this.services=services; this.zones=zones;
+        this(fees,services,zones,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    AdditionalFeeService(AdditionalFeeRepository fees, OperationalServiceRepository services, BillingZoneLookup zones,SupplierRepository suppliers) {
+        this.fees=fees;this.services=services;this.zones=zones;this.suppliers=suppliers;
     }
     @Transactional(readOnly=true)
     List<Response> list() { return fees.findAllByOrderByDisplayOrderAscCodeAsc().stream().map(AdditionalFee::response).toList(); }
@@ -49,7 +54,9 @@ class AdditionalFeeService {
         Set<UUID> zoneIds = new HashSet<>();
         Set<UUID> serviceIds = new HashSet<>();
         for (var rule : request.priceRules()) {
-            require(selectors.add(rule.serviceId()+"|"+rule.supplier()+"|"+rule.billingZoneId()));
+            require(rule.supplier()==null||rule.supplierId()==null);
+            if(rule.supplierId()!=null)require(suppliers!=null&&suppliers.findById(rule.supplierId()).map(s->s.data.active()&&s.data.carrier()).orElse(false));
+            require(selectors.add(rule.serviceId()+"|"+rule.supplier()+"|"+rule.supplierId()+"|"+rule.billingZoneId()));
             if (rule.serviceId()!=null) serviceIds.add(rule.serviceId());
             if (rule.billingZoneId()!=null) zoneIds.add(rule.billingZoneId());
             require(rule.minPrice()==null || rule.maxPrice()==null || rule.minPrice().compareTo(rule.maxPrice())<=0);

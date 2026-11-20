@@ -20,6 +20,8 @@ class BillingZone {
     @CollectionTable(name = "billing_zone_postal_codes", joinColumns = @JoinColumn(name = "billing_zone_id"))
     @Column(name = "postal_code_pattern", nullable = false, length = 30)
     private Set<String> postalCodePatterns = new LinkedHashSet<>();
+    @Column(name = "reference_country", length = 2) private String referenceCountry;
+    @Column(name = "reference_region", length = 24) private String referenceRegion;
     @Column(name = "created_at", nullable = false) private OffsetDateTime createdAt;
     @Column(name = "created_by", nullable = false, length = 120) private String createdBy;
     @Column(name = "updated_at", nullable = false) private OffsetDateTime updatedAt;
@@ -70,6 +72,8 @@ class BillingZone {
     String groupName() { return groupName; }
     boolean active() { return active; }
     Set<String> postalCodePatterns() { return Collections.unmodifiableSet(postalCodePatterns); }
+    String referenceCountry() { return referenceCountry; }
+    String referenceRegion() { return referenceRegion; }
     OffsetDateTime createdAt() { return createdAt; }
     String createdBy() { return createdBy; }
     OffsetDateTime updatedAt() { return updatedAt; }

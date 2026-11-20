@@ -50,16 +50,24 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/customers/*/history").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.HEAD, "/api/customers/*/history").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/customers/*/monthly-agreements", "/api/customers/*/monthly-agreements/**").hasAnyRole("ADMIN", "ACCOUNTING")
+                        .requestMatchers(HttpMethod.HEAD, "/api/customers/*/monthly-agreements", "/api/customers/*/monthly-agreements/**").hasAnyRole("ADMIN", "ACCOUNTING")
+                        .requestMatchers(HttpMethod.POST, "/api/customers/*/monthly-agreements").hasAnyRole("ADMIN", "ACCOUNTING")
+                        .requestMatchers(HttpMethod.PUT, "/api/customers/*/monthly-agreements/*").hasAnyRole("ADMIN", "ACCOUNTING")
                         .requestMatchers(HttpMethod.GET, "/api/customers", "/api/customers/**", "/api/recipients")
+                                .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
+                        .requestMatchers(HttpMethod.GET, "/api/customer-service/customers/*")
                                 .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
                         .requestMatchers(HttpMethod.HEAD, "/api/customers", "/api/customers/**", "/api/recipients")
                                 .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
                         .requestMatchers(HttpMethod.POST, "/api/vat-validations")
                                 .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
-                        .requestMatchers(HttpMethod.POST, "/internal/v1/customers/existence").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/internal/v1/customers/*/shipment-snapshot")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/customers/existence", "/internal/v1/customer-service/customers/existence").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/customers/*/shipment-snapshot", "/internal/v1/customer-service/customers/*/shipment-snapshot")
                                 .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
-                        .requestMatchers(HttpMethod.POST, "/internal/v1/recipients/register")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/recipients/register", "/internal/v1/customer-service/recipients/register")
                                 .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .requestMatchers(HttpMethod.POST, "/api/customers")
                                 .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
@@ -67,6 +75,7 @@ public class SecurityConfig {
                                 .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .requestMatchers(HttpMethod.PATCH, "/api/customers/*/status").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/customers/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/recipients/*").hasRole("ADMIN")
                         .requestMatchers("/api/recipients", "/api/recipients/**").denyAll()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(
@@ -88,7 +97,8 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim).filter(value -> !value.isEmpty()).toList());
         configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "Idempotency-Status"));
+        configuration.setExposedHeaders(List.of("X-Operation-State", "Retry-After", "Location"));
         configuration.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

@@ -24,7 +24,7 @@ export async function verifyCorrelation({ gatewayUrl, token, secrets = [] }) {
   const errorBody = await invalid.json()
   if (invalid.status < 400 || invalid.headers.get('x-correlation-id') !== errorId || errorBody.traceId !== errorId)
     throw new Error('Correlation E2E: backend error must preserve the diagnostic reference')
-  const compose = process.env.COMPOSE_FILE ? ['compose'] : ['compose', '-f', 'compose.yaml', '-f', 'compose.dev.yaml']
+  const compose = ['compose', '-f', 'compose.yaml', '-f', 'compose.test.yaml']
   const services = ['api-gateway', 'identity-service', 'customer-service']
   let complete = false
   for (let attempt = 0; attempt < 8; attempt++) {

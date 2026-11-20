@@ -1,0 +1,43 @@
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+
+const root=fileURLToPath(new URL('../',import.meta.url))
+const project='gls-management-platform-test'
+const databaseServices=['pickup-postgres','customer-postgres','workforce-postgres','identity-postgres','catalog-postgres','pricing-postgres','shipment-postgres']
+function inspect(service){
+ const ids=execFileSync('docker',['ps','-q','--filter',`label=com.docker.compose.project=${project}`,'--filter',`label=com.docker.compose.service=${service}`],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim().split(/\s+/).filter(Boolean)
+ if(ids.length!==1)throw new Error(`O serviço isolado ${service} não está disponível.`)
+ const result=JSON.parse(execFileSync('docker',['inspect',ids[0]],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}))[0]
+ if(result.Config?.Labels?.['com.docker.compose.project']!==project||!result.State?.Running)throw new Error(`O serviço ${service} não pertence ao ambiente de testes.`)
+ return result
+}
+export function assertTestIsolation(){
+ try{
+  for(const [name,expected] of [['KEYCLOAK_BASE_URL','http://localhost:8180'],['GATEWAY_BASE_URL','http://localhost:8090'],['E2E_APP_URL','http://localhost:5173']])if(process.env[name]&&process.env[name].replace(/\/$/,'')!==expected)throw new Error(`${name} não aponta para a topologia de testes esperada.`)
+  const config=JSON.parse(execFileSync('docker',['compose','-f','compose.yaml','-f','compose.test.yaml','config','--format','json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}))
+  if(config.name!==project)throw new Error('O projeto Compose de testes não está configurado corretamente.')
+  for(const service of databaseServices){const container=inspect(service),destination='/var/lib/postgresql/data',tmpfs=Object.prototype.hasOwnProperty.call(container.HostConfig?.Tmpfs??{},destination)||container.HostConfig?.Mounts?.some(m=>m.Target===destination&&m.Type==='tmpfs');if(!tmpfs||container.Mounts?.some(m=>m.Destination===destination&&m.Type!=='tmpfs'))throw new Error(`${service} não usa armazenamento temporário isolado.`);checkNetworks(container,service)}
+  for(const [service,port] of [['keycloak','8180'],['api-gateway','8090']]){
+   const container=inspect(service),bindings=Object.values(container.NetworkSettings?.Ports??{}).flatMap(v=>v??[])
+   if(!bindings.some(b=>b.HostPort===port&&['127.0.0.1','::1'].includes(b.HostIp)))throw new Error(`${service} não está ligado à porta local de testes ${port}.`)
+   checkNetworks(container,service)
+   if(service==='keycloak'){
+    const destination='/opt/keycloak/data',tmpfs=Object.prototype.hasOwnProperty.call(container.HostConfig?.Tmpfs??{},destination)||container.HostConfig?.Mounts?.some(m=>m.Target===destination&&m.Type==='tmpfs')
+    if(!tmpfs||container.Mounts?.some(m=>m.Type==='volume'&&m.Destination.startsWith(destination)))throw new Error('O Keycloak de teste não usa armazenamento temporário isolado.')
+   }
+  }
+  for(const service of ['pickup-service','customer-service','workforce-service','identity-service','catalog-service','pricing-service','shipment-service'])checkNetworks(inspect(service),service)
+  if(process.env.LTFT_TEST_SUPPLIER_CUTOVER==='1'){
+   const supplierDb=inspect('supplier-postgres'), destination='/var/lib/postgresql/data'
+   const tmpfs=Object.prototype.hasOwnProperty.call(supplierDb.HostConfig?.Tmpfs??{},destination)||supplierDb.HostConfig?.Mounts?.some(m=>m.Target===destination&&m.Type==='tmpfs')
+   if(!tmpfs||supplierDb.Mounts?.some(m=>m.Destination===destination&&m.Type!=='tmpfs'))throw new Error('A base de fornecedores não usa armazenamento temporário isolado.')
+   checkNetworks(supplierDb,'supplier-postgres')
+   for(const service of ['supplier-service','pricing-service','api-gateway'])checkNetworks(inspect(service),service)
+   const contains=(service,expected)=>{const env=inspect(service).Config?.Env??[];for(const value of expected)if(!env.includes(value))throw new Error(`${service} não tem a configuração de corte isolado esperada.`)}
+   contains('supplier-service',['SUPPLIER_DATABASE_URL=jdbc:postgresql://supplier-postgres:5432/supplier'])
+   contains('pricing-service',['LTFT_PRICING_OWN_FEES_ENABLED=true','SUPPLIER_SERVICE_URL=http://supplier-service:8088'])
+   contains('api-gateway',['SUPPLIER_SERVICE_URL=http://supplier-service:8088','ADDITIONAL_FEES_SERVICE_URL=http://pricing-service:8086'])
+  }
+ }catch(error){throw new Error(`Teste de escrita bloqueado: ${error instanceof Error?error.message:'não foi possível verificar o isolamento'}. Inicie apenas a topologia compose.test.yaml; nunca use a base de trabalho.`)}
+}
+function checkNetworks(container,service){const networks=Object.keys(container.NetworkSettings?.Networks??{});if(!networks.length||networks.some(name=>!name.startsWith(project+'_')))throw new Error(`${service} não usa apenas a rede isolada de testes.`)}

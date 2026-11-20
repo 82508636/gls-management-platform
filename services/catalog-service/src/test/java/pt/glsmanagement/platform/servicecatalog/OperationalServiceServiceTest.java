@@ -36,6 +36,16 @@ class OperationalServiceServiceTest {
                 Set.of(DayOfWeek.MONDAY), Set.of(DayOfWeek.TUESDAY)));
         assertInvalid(request);
     }
+    @Test void eligibilityRequiresMatchingFinalDestinationAndActiveGroup(){
+        var zoneId=UUID.randomUUID();var operational=mock(OperationalService.class);var group=mock(ServiceGroup.class);var zone=mock(OperationalServiceZone.class);
+        when(repository.findAllByActiveOrderByDesignation(true)).thenReturn(List.of(operational));
+        when(operational.group()).thenReturn(group);when(group.active()).thenReturn(true);
+        when(operational.zones()).thenReturn(List.of(zone));when(zone.billingZoneId()).thenReturn(zoneId);
+        when(zones.matching("PT","4620-675")).thenReturn(Set.of(zoneId));
+        assertThat(service.eligible("ES","4620-675",null)).isEmpty();
+        when(group.active()).thenReturn(false);
+        assertThat(service.eligible("PT","4620-675",null)).isEmpty();
+    }
 
     @Test void rejectsDuplicateBillingZonesAndPackageTypes() {
         var zoneId = UUID.randomUUID();
@@ -91,6 +101,17 @@ class OperationalServiceServiceTest {
         assertInvalid(request);
     }
 
+    @Test void persistsExplicitWeightRulesWithoutDefaultFactor() {
+        var request=validRequest();var p=request.pricing();
+        var pricing=new PricingRequest(p.priceCalculationRule(),p.salesCalculationRule(),p.forcedCarrier(),p.vatMode(),p.pricePerVolume(),p.pricePerCubicMeter(),p.pricePerDimensions(),p.priceByBracket(),new BigDecimal("6000"),new BigDecimal("0.5"));
+        var configured=new Request(request.identity(),request.transit(),pricing,request.limits(),request.schedule(),request.pickupRules(),request.characteristics(),request.additionalServices(),request.definitions(),request.restrictions());
+        when(groups.requireActive("PARCEL")).thenReturn(ServiceGroup.create("PARCEL","Parcel","admin"));
+        when(repository.save(any())).thenAnswer(invocation->invocation.getArgument(0));
+        var result=service.create(configured,"admin");
+        assertThat(result.pricing().volumetricDivisor()).isEqualByComparingTo("6000");
+        assertThat(result.pricing().weightRoundingStepKg()).isEqualByComparingTo("0.5");
+        assertThat(service.create(request,"admin").pricing().volumetricDivisor()).isNull();
+    }
     @Test void createsAValidServiceWithNormalizedIdentityAndAuditActor() {
         var group = ServiceGroup.create("PARCEL", "Parcel", "admin");
         when(groups.requireActive("PARCEL")).thenReturn(group);
@@ -171,7 +192,6 @@ class OperationalServiceServiceTest {
                 new CharacteristicsRequest(false, false, false, false, false, false, false, false),
                 new AdditionalServicesRequest(true, true, true, false),
                 new DefinitionsRequest(true, false, false, false, false, true, false, null),
-                new RestrictionsRequest(Set.of(), Set.of("LTFT02")));
+                new RestrictionsRequest(Set.of(), Set.of("LTFT")));
     }
 }
-

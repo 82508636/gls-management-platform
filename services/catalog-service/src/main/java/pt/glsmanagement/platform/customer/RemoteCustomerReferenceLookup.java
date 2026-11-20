@@ -36,7 +36,7 @@ class RemoteCustomerReferenceLookup implements CustomerReferenceLookup {
             throw new CustomerReferenceUnavailableException();
         }
         try {
-            var response = customer.post().uri("/internal/v1/customers/existence")
+            var response = customer.post().uri("/internal/v1/customer-service/customers/existence")
                     .headers(headers -> headers.setBearerAuth(jwt.getToken().getTokenValue()))
                     .body(new ExistenceRequest(ids)).retrieve().body(ExistenceResponse.class);
             return response != null && response.allExist();

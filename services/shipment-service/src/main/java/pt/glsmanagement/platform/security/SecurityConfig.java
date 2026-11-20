@@ -50,13 +50,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/shipments/tasks").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .requestMatchers(HttpMethod.GET, "/api/shipments", "/api/shipments/**",
                                 "/api/customers/*/services")
                                 .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
                         .requestMatchers(HttpMethod.HEAD, "/api/shipments", "/api/shipments/**",
                                 "/api/customers/*/services")
                                 .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
-                        .requestMatchers(HttpMethod.POST, "/api/shipments")
+                        .requestMatchers(HttpMethod.POST, "/api/shipments", "/api/shipments/complete", "/api/shipments/collections", "/api/shipments/collections/*/status", "/api/shipments/tasks/*")
+                                .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
+                        .requestMatchers(HttpMethod.PUT, "/api/shipments/collections/*", "/api/shipments/*", "/api/shipments/*/notes", "/api/shipments/customer/*/recipients/*")
                                 .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(
@@ -77,8 +80,9 @@ public class SecurityConfig {
         var configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim).filter(value -> !value.isEmpty()).toList());
-        configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "Idempotency-Status"));
+        configuration.setExposedHeaders(List.of("X-Operation-State", "Retry-After", "Location"));
         configuration.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

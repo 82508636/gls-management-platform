@@ -1,5 +1,6 @@
 export type Customer = {
-  id: string; customerCode: string; abbreviation: string | null; shippingName: string; agency: 'LTFT01' | 'LTFT02'
+  id: string; customerCode: string; abbreviation: string | null; shippingName: string; agency: 'LTFT'
+  createdAt?: string; updatedAt?: string
   address: string | null; postalCode: string | null; locality: string | null; country: string | null
   contactEmail: string | null; mobile: string | null; phone: string | null
   billingCountry: string | null; vatNumber: string; billingLegalName: string | null; billingAddress: string | null

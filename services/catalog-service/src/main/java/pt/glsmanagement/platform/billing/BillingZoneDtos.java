@@ -27,12 +27,14 @@ final class BillingZoneDtos {
 
     record Response(UUID id, String code, String designation, BillingZone.ZoneType zoneType, String country,
                     String groupName, boolean active, Set<String> postalCodePatterns, OffsetDateTime createdAt,
-                    String createdBy, OffsetDateTime updatedAt, String updatedBy, long version) {
+                    String createdBy, OffsetDateTime updatedAt, String updatedBy, long version, boolean postalReference) {
         static Response from(BillingZone value) {
             return new Response(value.id(), value.code(), value.designation(), value.zoneType(), value.country(),
                     value.groupName(), value.active(), value.postalCodePatterns(), value.createdAt(), value.createdBy(),
-                    value.updatedAt(), value.updatedBy(), value.version());
+                    value.updatedAt(), value.updatedBy(), value.version(), value.referenceCountry() != null);
         }
     }
+    record PostalReferencePage(List<String> codes, int page, boolean hasMore, String coverageStatus, String dataScope) {}
+    record PostalPrefixValidation(String country, String prefix, String status) {}
 }
 

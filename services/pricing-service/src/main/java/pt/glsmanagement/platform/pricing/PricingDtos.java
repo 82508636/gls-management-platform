@@ -8,6 +8,8 @@ import java.util.*;
 
 final class PricingDtos {
     private PricingDtos() {}
+    record ShipmentRouteOption(String code,String designation,String country) {}
+    record ShipmentPlanOption(UUID id,String designation,int version,LocalDate validFrom,LocalDate validTo,List<ShipmentRouteOption> routes) {}
 
     record PlanRequest(
             @NotBlank @Size(max = 40) String code,
@@ -16,16 +18,20 @@ final class PricingDtos {
             @NotNull LocalDate validFrom,
             LocalDate validTo,
             @NotBlank @Pattern(regexp = "[A-Za-z]{3}") String currency,
-            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal fuelSurchargePercent,
-            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal vatPercent) {}
+            @DecimalMin("0") @DecimalMax("100") BigDecimal fuelSurchargePercent,
+            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal vatPercent) {
+        PlanRequest { if(fuelSurchargePercent==null)fuelSurchargePercent=BigDecimal.ZERO; }
+    }
 
     record PlanUpdateRequest(
             @NotBlank @Size(max = 160) String designation,
             @NotNull LocalDate validFrom,
             LocalDate validTo,
             @NotBlank @Pattern(regexp = "[A-Za-z]{3}") String currency,
-            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal fuelSurchargePercent,
-            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal vatPercent) {}
+            @DecimalMin("0") @DecimalMax("100") BigDecimal fuelSurchargePercent,
+            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal vatPercent) {
+        PlanUpdateRequest { if(fuelSurchargePercent==null)fuelSurchargePercent=BigDecimal.ZERO; }
+    }
 
     record BracketRequest(
             @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal upToWeightKg,
@@ -64,11 +70,11 @@ final class PricingDtos {
     record PlanSummary(
             UUID id, String code, String designation, int version, LocalDate validFrom, LocalDate validTo,
             String currency, BigDecimal fuelSurchargePercent, BigDecimal vatPercent, PricingPlan.Status status,
-            int routeCount, OffsetDateTime updatedAt, String updatedBy) {
+            int routeCount, OffsetDateTime updatedAt, String updatedBy, UUID ownerCustomerId) {
         static PlanSummary from(PricingPlan plan) {
             return new PlanSummary(plan.id(), plan.code(), plan.designation(), plan.version(), plan.validFrom(),
                     plan.validTo(), plan.currency(), plan.fuelSurchargePercent(), plan.vatPercent(), plan.status(),
-                    plan.routes().size(), plan.updatedAt(), plan.updatedBy());
+                    plan.routes().size(), plan.updatedAt(), plan.updatedBy(), plan.ownerCustomerId());
         }
     }
 
@@ -118,4 +124,3 @@ final class PricingDtos {
             BigDecimal bracketWeightKg, int additionalSteps, BigDecimal basePrice,
             BigDecimal fuelSurcharge, BigDecimal subtotal, BigDecimal vat, BigDecimal total, String currency) {}
 }
-

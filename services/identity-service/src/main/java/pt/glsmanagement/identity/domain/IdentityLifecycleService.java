@@ -11,20 +11,42 @@ class IdentityLifecycleService {
     private final KeycloakAdminClient keycloak;
     private final IdentityAuditRepository audit;
     private final IdentityAccessControl accessControl;
+    private final CollaboratorAccountRepository accounts;
+    private final CollaboratorAccountLookup collaborators;
 
     IdentityLifecycleService(
-            KeycloakAdminClient keycloak, IdentityAuditRepository audit, IdentityAccessControl accessControl) {
+            KeycloakAdminClient keycloak, IdentityAuditRepository audit, IdentityAccessControl accessControl,
+            CollaboratorAccountRepository accounts, CollaboratorAccountLookup collaborators) {
         this.keycloak = keycloak;
         this.audit = audit;
         this.accessControl = accessControl;
+        this.accounts = accounts;
+        this.collaborators = collaborators;
     }
 
     List<IdentityUserResponse> list() { return keycloak.listUsers(); }
 
+    record AccountLink(java.util.UUID collaboratorId, String userId) {}
+    List<AccountLink> accountLinks() {
+        return accounts.findAll().stream().map(a -> new AccountLink(a.collaboratorId,a.userId)).toList();
+    }
+
     @Transactional
     IdentityUserResponse join(JoinerRequest request, Jwt actor) {
+        CollaboratorAccount account=null;
+        if (request.collaboratorId()!=null) {
+            if(request.role()==PlatformRole.CUSTOMER) throw new IllegalArgumentException("Invalid collaborator role");
+            collaborators.requireActive(request.collaboratorId(), actor);
+            // Flush the unique reservation before contacting Keycloak: concurrent requests cannot create two accounts.
+            if(accounts.existsById(request.collaboratorId()))
+                throw new org.springframework.dao.DataIntegrityViolationException("Collaborator already linked");
+            account=new CollaboratorAccount(request.collaboratorId(),actor.getSubject());
+            // persist (not merge) so an existing UUID cannot be overwritten by a concurrent request.
+            accounts.saveAndFlush(account);
+        }
         var user = keycloak.create(request);
         try {
+            if(account!=null) { account.userId=user.id(); accounts.saveAndFlush(account); }
             accessControl.activate(user.id(), request.role());
             record(actor, "JOINER", user, "", roles(user), "Utilizador criado e ativado");
             return user;
@@ -36,6 +58,8 @@ class IdentityLifecycleService {
 
     @Transactional
     IdentityUserResponse move(String id, MoverRequest request, Jwt actor) {
+        if(request.role()==PlatformRole.CUSTOMER && accounts.existsByUserId(id))
+            throw new IllegalArgumentException("Invalid collaborator role");
         var before = keycloak.get(id);
         accessControl.activate(id, request.role());
         var user = keycloak.move(id, request.role());

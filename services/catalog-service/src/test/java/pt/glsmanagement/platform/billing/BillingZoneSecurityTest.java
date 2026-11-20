@@ -35,6 +35,13 @@ class BillingZoneSecurityTest {
         mvc.perform(head("/api/billing/zones").with(jwtWithRole("ACCOUNTING"))).andExpect(status().isOk());
     }
 
+    @Test void prefixValidationRequiresOperationalReadPermission() throws Exception {
+        String path = "/api/catalog-service/billing/zones/postal-prefix-validation?country=PT&postalCode=4820-250";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).with(jwtWithRole("DRIVER"))).andExpect(status().isForbidden());
+        mvc.perform(get(path).with(jwtWithRole("OPERATOR"))).andExpect(status().isOk());
+    }
+
     @Test void onlyAdminCanWriteZones() throws Exception {
         mvc.perform(post("/api/billing/zones").with(jwtWithRole("OPERATOR"))
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))

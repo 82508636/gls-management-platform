@@ -45,6 +45,8 @@ services:
     volumes: ["workforce-postgres-data:/var/lib/postgresql/data"]
   identity-postgres:
     <<: *dev-postgres
+    # Access checks are on every authenticated request; avoid the shared 0.2 CPU bottleneck.
+    cpus: "${DEV_IDENTITY_POSTGRES_CPUS:-1.0}"
     volumes: ["identity-postgres-data:/var/lib/postgresql/data"]
   catalog-postgres:
     <<: *dev-postgres
@@ -65,23 +67,31 @@ services:
     volumes: ["keycloak-data:/opt/keycloak/data"]
   pickup-service:
     <<: *dev-spring-service
+    cpus: "${DEV_PICKUP_CPUS:-2.0}"
   customer-service:
     <<: *dev-spring-service
+    cpus: "${DEV_CUSTOMER_CPUS:-2.0}"
     # VIES loads HTTPS/TLS classes on first use, after the health check has passed.
     mem_limit: "${DEV_CUSTOMER_MEMORY:-512m}"
     environment:
       JAVA_TOOL_OPTIONS: "${DEV_CUSTOMER_JAVA_TOOL_OPTIONS:--Xms64m -Xmx224m -Xss512k -XX:MaxMetaspaceSize=160m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
   workforce-service:
     <<: *dev-spring-service
+    cpus: "${DEV_WORKFORCE_CPUS:-2.0}"
   identity-service:
     <<: *dev-spring-service
-    cpus: "${DEV_IDENTITY_CPUS:-1.0}"
+    cpus: "${DEV_IDENTITY_CPUS:-2.0}"
   catalog-service:
     <<: *dev-spring-service
+    # First authenticated writes load security/JPA classes; 0.5 CPU throttles them
+    # beyond the Gateway deadline. A ceiling is not a reserved CPU allocation.
+    cpus: "${DEV_CATALOG_CPUS:-2.0}"
   pricing-service:
     <<: *dev-spring-service
+    cpus: "${DEV_PRICING_CPUS:-2.0}"
   shipment-service:
     <<: *dev-spring-service
+    cpus: "${DEV_SHIPMENT_CPUS:-2.0}"
   api-gateway:
     cpus: "${DEV_GATEWAY_CPUS:-1.0}"
     mem_limit: "${DEV_GATEWAY_MEMORY:-448m}"

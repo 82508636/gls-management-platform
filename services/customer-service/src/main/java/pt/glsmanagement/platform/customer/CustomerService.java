@@ -16,14 +16,16 @@ public class CustomerService {
     private final CustomerRepository repository;
     private final CustomerCodeGenerator codeGenerator;
     private final RecipientRegistrationService recipientRegistrationService;
+    private final CustomerEditHistory editHistory;
 
     CustomerService(
             CustomerRepository repository,
             CustomerCodeGenerator codeGenerator,
-            RecipientRegistrationService recipientRegistrationService) {
+            RecipientRegistrationService recipientRegistrationService, CustomerEditHistory editHistory) {
         this.repository = repository;
         this.codeGenerator = codeGenerator;
         this.recipientRegistrationService = recipientRegistrationService;
+        this.editHistory = editHistory;
     }
 
     @Transactional(readOnly = true)
@@ -68,6 +70,7 @@ public class CustomerService {
     @Transactional
     public CustomerResponse update(UUID id, CustomerRequest request) {
         var customer = find(id);
+        var before=CustomerResponse.from(customer);
         if (!customer.agency().equals(request.agency())) {
             throw new IllegalArgumentException("Customer agency is immutable");
         }
@@ -77,14 +80,15 @@ public class CustomerService {
         }
         customer.updateDetails(request, vat);
         synchronizeRecipient(customer);
-        return CustomerResponse.from(customer);
+        var after=CustomerResponse.from(customer);editHistory.record(id,before,after);return after;
     }
 
     @Transactional
     public CustomerResponse updateStatus(UUID id, boolean active) {
         var customer = find(id);
+        var before=CustomerResponse.from(customer);
         customer.setActive(active);
-        return CustomerResponse.from(customer);
+        var after=CustomerResponse.from(customer);editHistory.record(id,before,after);return after;
     }
 
     @Transactional

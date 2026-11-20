@@ -17,10 +17,14 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/customers")
+@RequestMapping({"/api/customers", "/api/customer-service/customers"})
 public class CustomerController {
     private final CustomerService service;
-    CustomerController(CustomerService service) { this.service = service; }
+    private final CustomerEditHistory history;
+    CustomerController(CustomerService service, CustomerEditHistory history) { this.service = service; this.history=history; }
+
+    @GetMapping("/{id}/history")
+    java.util.List<CustomerEditHistory.Event> history(@PathVariable UUID id) { service.get(id); return history.list(id); }
 
     @GetMapping
     CustomerPageResponse list(

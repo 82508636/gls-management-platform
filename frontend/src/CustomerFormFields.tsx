@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Customer } from './domain'
 
-type Form = Omit<Customer, 'id'>
+type Form = Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>
 export type VatValidationRequest = {
   countryCode: string
   vatNumber: string
@@ -80,10 +80,10 @@ export function CustomerFormFields({ form, editing, update, validateVat }: Props
     <section className="form-section wide">
       <h3>Dados do cliente</h3>
       <div className="form-grid customer-top">
-        <label className="col-2">Código<input disabled value={editing ? form.customerCode : ''} placeholder={editing ? '' : 'Após criação'} /><small>{editing ? 'Código definitivo' : `Será atribuído pela agência ${form.agency}`}</small></label>
+        <label className="col-2">Código<input disabled value={editing ? form.customerCode : ''} placeholder={editing ? '' : 'Após criação'} /><small>{editing ? 'Código definitivo' : 'Numeração sequencial automática LTFT'}</small></label>
         <label className="col-2">Abrev.<input maxLength={30} value={form.abbreviation ?? ''} onChange={event => update('abbreviation', event.target.value)} /></label>
         <label className="col-5">Designação para Expedição *<input autoFocus required maxLength={200} value={form.shippingName} onChange={event => update('shippingName', event.target.value)} /></label>
-        <label className="col-3">Agência *<select required disabled={editing} value={form.agency} onChange={event => update('agency', event.target.value as Form['agency'])}><option value="LTFT01">[LTFT01] Fafe</option><option value="LTFT02">[LTFT02] Taipas</option></select><small>{editing ? 'Não alterável após criação' : form.agency === 'LTFT01' ? 'Código iniciado por 1' : 'Código iniciado por 2'}</small></label>
+        <label className="col-3">Agência<input readOnly value="LTFT" /><small>Identificação única da plataforma</small></label>
         <label className="col-12">Morada *<input required maxLength={500} value={form.address ?? ''} onChange={event => update('address', event.target.value)} /></label>
         <label className="col-2">Código Postal *<input required maxLength={20} value={form.postalCode ?? ''} onChange={event => update('postalCode', event.target.value)} /></label>
         <label className="col-7">Localidade / Município *<input required maxLength={120} value={form.locality ?? ''} onChange={event => update('locality', event.target.value)} /></label>

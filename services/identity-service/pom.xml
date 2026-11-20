@@ -12,6 +12,7 @@
   <artifactId>identity-service</artifactId>
   <name>identity-service</name>
   <dependencies>
+    <dependency><groupId>pt.glsmanagement</groupId><artifactId>platform-security</artifactId></dependency>
     <dependency><groupId>pt.glsmanagement</groupId><artifactId>platform-observability</artifactId></dependency>
     <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-registry-prometheus</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>

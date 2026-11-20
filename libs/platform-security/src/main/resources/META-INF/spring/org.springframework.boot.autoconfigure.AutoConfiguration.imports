@@ -1,1 +1,2 @@
 pt.glsmanagement.security.IdentityAwareJwtDecoderAutoConfiguration
+pt.glsmanagement.security.OperationAutoConfiguration

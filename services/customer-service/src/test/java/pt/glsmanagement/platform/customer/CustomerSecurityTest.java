@@ -27,7 +27,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CustomerSecurityTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean CustomerService customerService;
+    @MockitoBean CustomerEditHistory history;
     @MockitoBean JwtDecoder jwtDecoder;
+
+    @Test void editHistoryIsAdminOnly() throws Exception {
+        var path="/api/customers/00000000-0000-0000-0000-000000000001/history";
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+        for(var role:List.of("OPERATOR","FRONT_DESK","ACCOUNTING","CUSTOMER"))mockMvc.perform(get(path).with(jwtWithRole(role))).andExpect(status().isForbidden());
+        mockMvc.perform(get(path).with(jwtWithRole("ADMIN"))).andExpect(status().isOk());
+    }
 
     @Test
     void rejectsAnonymousReadsAndUnknownRoles() throws Exception {
@@ -87,7 +95,7 @@ class CustomerSecurityTest {
         return """
                 {
                   "shippingName":"Cliente Teste",
-                  "agency":"LTFT01",
+                  "agency":"LTFT",
                   "address":"Rua do Cliente 1",
                   "postalCode":"4800-001",
                   "locality":"Guimarães",

@@ -10,6 +10,9 @@ As rotas continuam a pertencer exclusivamente às tabelas de preços e a ser edi
 
 - `service_groups`: catálogo administrável de grupos, com ID, designação, estado e auditoria.
 - `billing_zones`: zonas pesquisáveis com código único, designação, país, grupo e padrões de código postal.
+- Existem quatro zonas iniciais independentes: Portugal Continental (prefixos 1–8), Portugal Ilhas (9), Espanha Continental (01–50, exceto 07, 35 e 38) e Espanha Extramarítimo (07 Baleares, 35 e 38 Canárias, 51 Ceuta e 52 Melilha). As zonas originais vinculadas à referência utilizam o prefixo de quatro dígitos em Portugal e de dois em Espanha, desde que conste da referência e não esteja associado a regiões contraditórias; não é necessário encontrar o código completo. O reconhecimento de um prefixo não comprova que o código completo esteja atribuído nem que a transportadora o sirva. Prefixos ausentes ou ambíguos não identificam automaticamente uma zona comercial. Estas zonas não são associadas automaticamente a serviços ou tabelas de preços. Zonas personalizadas podem continuar a usar padrões; `#` representa um algarismo e não prova que o código tenha sido atribuído.
+- A referência de códigos individuais de Portugal e Espanha é importada do GeoNames (`https://download.geonames.org/export/zip/`), com atribuição a GeoNames, CC BY 4.0. Não é uma lista oficial dos CTT ou Correos e pode estar incompleta ou desatualizada. O modo estrito `LTFT_POSTAL_DIRECTORY_STRICT_ENABLED` está desligado por defeito. Quando ligado, apenas os códigos presentes na tabela `postal_code_reference` são aceites para PT/ES, mesmo em zonas personalizadas; uma tabela vazia bloqueia a elegibilidade. O importador `pwsh scripts/import-postal-reference.ps1 -Target isolated` executa-se apenas em base de teste verificada; `-Target work` altera a base de trabalho, em transação, e exige esquema V15 aplicado. Importar e verificar os dois países antes de ativar o modo estrito. A importação não altera as associações de serviços e tabelas comerciais.
+- A consulta informativa de prefixos suporta ainda GB, IE, NL e MT, usando as referências europeias parciais existentes. Um prefixo encontrado não confirma o código completo nem a cobertura da transportadora; um prefixo ausente ou formato não reconhecido não significa que o destino seja inválido. Não altera a elegibilidade comercial: as zonas de referência GB/NL/IE não confirmam códigos completos com os dados atuais e a referência de MT contém apenas prefixos. Antes de permitir serviços, configurar zonas comerciais fiáveis; não interpretar uma ausência como prova de que a GLS não cobre o destino.
 - `operational_services`: identidade, transporte, trânsito, cálculo, horários, capacidades, definições, estado e auditoria.
 - `operational_service_zones`: zonas permitidas e prazos mínimo/máximo próprios.
 - `operational_service_package_limits`: limites para caixa, documento e palete.
@@ -27,7 +30,7 @@ As associações de recolha ligam apenas serviços operacionais entre si. Não a
 - uma zona ou tipo de volume não pode ser repetido no mesmo serviço;
 - zonas selecionadas têm de existir e estar ativas;
 - clientes exclusivos têm de existir;
-- as únicas agências reconhecidas são `LTFT01` e `LTFT02`;
+- a única agência reconhecida é `LTFT`; restrições antigas são consolidadas sem remover bloqueios;
 - valores físicos e pesos máximos têm de ser positivos.
 
 As edições reutilizam os registos de zona e volume já associados sempre que a chave funcional é a mesma. Isto evita conflitos de unicidade e conserva uma atualização transacional.

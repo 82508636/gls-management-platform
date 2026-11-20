@@ -50,8 +50,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/internal/v1/access-decisions/self").authenticated()
-                        .requestMatchers(HttpMethod.HEAD, "/internal/v1/access-decisions/self").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/access-decisions/self", "/internal/v1/identity-service/access-decisions/self").authenticated()
+                        .requestMatchers(HttpMethod.HEAD, "/internal/v1/access-decisions/self", "/internal/v1/identity-service/access-decisions/self").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/admin/users", "/api/admin/users/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.HEAD, "/api/admin/users", "/api/admin/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/users", "/api/admin/users/**").hasRole("ADMIN")
@@ -75,7 +75,8 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim).filter(value -> !value.isEmpty()).toList());
         configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "Idempotency-Status"));
+        configuration.setExposedHeaders(List.of("X-Operation-State", "Retry-After", "Location"));
         configuration.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

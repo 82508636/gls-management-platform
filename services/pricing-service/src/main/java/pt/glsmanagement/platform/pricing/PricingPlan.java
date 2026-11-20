@@ -11,6 +11,7 @@ class PricingPlan {
     enum Status { DRAFT, ACTIVE, ARCHIVED }
 
     @Id private UUID id;
+    @Column(name = "owner_customer_id") private UUID ownerCustomerId;
     @Column(nullable = false, length = 40) private String code;
     @Column(nullable = false, length = 160) private String designation;
     @Column(nullable = false) private int version;
@@ -42,7 +43,7 @@ class PricingPlan {
         plan.currency = currency;
         plan.fuelSurchargePercent = fuelPercent;
         plan.vatPercent = vatPercent;
-        plan.status = Status.DRAFT;
+        plan.status = Status.ACTIVE;
         plan.createdAt = OffsetDateTime.now(ZoneOffset.UTC);
         plan.createdBy = actor;
         plan.updatedAt = plan.createdAt;
@@ -52,7 +53,7 @@ class PricingPlan {
 
     void update(String designation, LocalDate validFrom, LocalDate validTo, String currency,
                 BigDecimal fuelPercent, BigDecimal vatPercent, String actor) {
-        requireDraft();
+        requireEditable();
         this.designation = designation;
         this.validFrom = validFrom;
         this.validTo = validTo;
@@ -62,13 +63,18 @@ class PricingPlan {
         touch(actor);
     }
 
-    void addRoute(PricingRoute route, String actor) { requireDraft(); routes.add(route); touch(actor); }
+    void addRoute(PricingRoute route, String actor) { requireEditable(); routes.add(route); touch(actor); }
     void touch(String actor) { updatedAt = OffsetDateTime.now(ZoneOffset.UTC); updatedBy = actor; }
-    void activate(String actor) { requireDraft(); status = Status.ACTIVE; touch(actor); }
+    void activate(String actor) { requireEditable(); status = Status.ACTIVE; touch(actor); }
     void archive(String actor) { if (status == Status.ARCHIVED) return; status = Status.ARCHIVED; touch(actor); }
-    void requireDraft() { if (status != Status.DRAFT) throw PricingException.invalidState(); }
+    void requireEditable() { if (status == Status.ARCHIVED) throw PricingException.invalidState(); }
+    boolean availableOn(LocalDate date) {
+        return status != Status.ARCHIVED && !date.isBefore(validFrom)
+                && (validTo == null || !date.isAfter(validTo));
+    }
 
     UUID id() { return id; }
+    UUID ownerCustomerId() { return ownerCustomerId; }
     String code() { return code; }
     String designation() { return designation; }
     int version() { return version; }
@@ -84,4 +90,3 @@ class PricingPlan {
     String updatedBy() { return updatedBy; }
     List<PricingRoute> routes() { return routes; }
 }
-

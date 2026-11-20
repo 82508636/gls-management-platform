@@ -35,7 +35,7 @@ class RemoteIdentityAccessTokenValidatorTest {
             var registry = new SimpleMeterRegistry();
             var builder = RestClient.builder().baseUrl("http://identity.test");
             var mock = MockRestServiceServer.bindTo(builder).build();
-            mock.expect(requestTo("http://identity.test/internal/v1/access-decisions/self"))
+            mock.expect(requestTo("http://identity.test/internal/v1/identity-service/access-decisions/self"))
                     .andRespond(withSuccess(scenario.getKey(), MediaType.APPLICATION_JSON));
             var result = new RemoteIdentityAccessTokenValidator(builder.build(), registry).validate(jwt());
             assertThat(result.hasErrors()).isEqualTo(!scenario.getValue().equals("allowed"));
@@ -66,8 +66,8 @@ class RemoteIdentityAccessTokenValidatorTest {
             var registry = new SimpleMeterRegistry();
             var builder = RestClient.builder().baseUrl("http://identity.test");
             var mock = MockRestServiceServer.bindTo(builder).build();
-            mock.expect(requestTo("http://identity.test/internal/v1/access-decisions/self"))
-                    .andRespond(withStatus(status).body("Authorization=Bearer issued-token NIF=500225680 password=secret"));
+            mock.expect(requestTo("http://identity.test/internal/v1/identity-service/access-decisions/self"))
+                    .andRespond(withStatus(status).body("Authorization=Bearer issued-token NIF=509999999 password=secret"));
             assertThat(new RemoteIdentityAccessTokenValidator(builder.build(), registry).validate(jwt()).hasErrors()).isTrue();
             assertMetric(registry, status == HttpStatus.SERVICE_UNAVAILABLE ? "error" : "timeout", 1);
             mock.verify();
@@ -142,7 +142,7 @@ class RemoteIdentityAccessTokenValidatorTest {
 
     private static HttpServer server(com.sun.net.httpserver.HttpHandler handler) throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/internal/v1/access-decisions/self", handler);
+        server.createContext("/internal/v1/identity-service/access-decisions/self", handler);
         server.start();
         return server;
     }

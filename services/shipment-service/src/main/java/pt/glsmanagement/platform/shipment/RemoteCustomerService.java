@@ -29,7 +29,7 @@ class RemoteCustomerService {
 
     Shipment.CustomerSnapshot customer(UUID id) {
         try {
-            var response = customer.get().uri("/internal/v1/customers/{id}/shipment-snapshot", id)
+            var response = customer.get().uri("/internal/v1/customer-service/customers/{id}/shipment-snapshot", id)
                     .headers(headers -> headers.setBearerAuth(RemoteCallSupport.bearerToken()))
                     .retrieve().body(CustomerSnapshotResponse.class);
             if (response == null) throw ShipmentException.customerUnavailable();
@@ -44,7 +44,7 @@ class RemoteCustomerService {
 
     Shipment.RecipientSnapshot register(RecipientRegistration request) {
         try {
-            var response = customer.post().uri("/internal/v1/recipients/register")
+            var response = customer.post().uri("/internal/v1/customer-service/recipients/register")
                     .headers(headers -> headers.setBearerAuth(RemoteCallSupport.bearerToken()))
                     .body(request).retrieve().body(RecipientResponse.class);
             if (response == null) throw ShipmentException.customerUnavailable();

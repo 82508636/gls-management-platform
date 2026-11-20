@@ -1,5 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { verifyCorrelation } from './correlation-e2e.mjs'
+import { assertTestIsolation } from './assert-test-isolation.mjs'
+
+assertTestIsolation()
 import { verifyReferenceCache } from './reference-cache-e2e.mjs'
 
 const keycloakUrl = process.env.KEYCLOAK_BASE_URL ?? 'http://localhost:8180'
@@ -181,7 +184,7 @@ if (vatPreflight.headers.get('access-control-allow-origin') !== browserOrigin) {
 const vatValidation = await expectStatus('/api/vat-validations', 200, token, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Origin: browserOrigin },
-  body: JSON.stringify({ countryCode: 'PT', vatNumber: '500225680', subjectType: 'COMPANY' }),
+  body: JSON.stringify({ countryCode: 'PT', vatNumber: '509999999', subjectType: 'COMPANY' }),
 })
 if (vatValidation.headers.get('access-control-allow-origin') !== browserOrigin) {
   throw new Error(`Resposta VIES bloqueada por CORS: Access-Control-Allow-Origin=${vatValidation.headers.get('access-control-allow-origin')}`)

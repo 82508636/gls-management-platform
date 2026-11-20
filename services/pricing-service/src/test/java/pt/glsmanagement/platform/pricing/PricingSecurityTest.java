@@ -41,6 +41,13 @@ class PricingSecurityTest {
     @Test @WithMockUser(roles = "OPERATOR")
     void operatorCannotReadPricing() throws Exception { mvc.perform(get("/api/pricing/plans")).andExpect(status().isForbidden()); }
 
+    @Test @WithMockUser(roles="OPERATOR")
+    void operatorCanReadOnlyShipmentOptions() throws Exception {
+        when(service.shipmentOptions()).thenReturn(List.of());
+        mvc.perform(get("/api/pricing/shipment-options")).andExpect(status().isOk());
+        mvc.perform(get("/api/pricing/plans")).andExpect(status().isForbidden());
+    }
+
     @Test @WithMockUser(roles = "ACCOUNTING")
     void accountingCannotModifyPlans() throws Exception {
         mvc.perform(post("/api/pricing/plans").contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -68,4 +75,3 @@ class PricingSecurityTest {
         verify(service).deleteRoute(planId, routeId, "Sistema");
     }
 }
-

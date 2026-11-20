@@ -44,6 +44,119 @@ spring:
             path-tags:
               enabled: false
           routes:
+            # Fee cutover stays on catalogue until the new data is reconciled.
+            - id: fee-service-catalog-alias
+              order: -150
+              uri: ${ADDITIONAL_FEES_SERVICE_URL:${CATALOG_SERVICE_URL:http://localhost:8085}}
+              predicates:
+                - Path=/api/catalog-service/additional-fees/**
+              filters:
+                - RewritePath=/api/catalog-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: additionalFeeService }
+            - id: fee-service-legacy
+              order: -150
+              uri: ${ADDITIONAL_FEES_SERVICE_URL:${CATALOG_SERVICE_URL:http://localhost:8085}}
+              predicates:
+                - Path=/api/additional-fees/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: additionalFeeService }
+            # Supplier cutover: until SUPPLIER_SERVICE_URL is configured, all
+            # supplier traffic continues to reach the original catalogue.
+            - id: supplier-service-explicit
+              order: -140
+              uri: ${SUPPLIER_SERVICE_URL:${CATALOG_SERVICE_URL:http://localhost:8085}}
+              predicates:
+                - Path=/api/supplier-service/suppliers/**
+              filters:
+                - RewritePath=/api/supplier-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: supplierService }
+            - id: supplier-service-catalog-alias
+              order: -140
+              uri: ${SUPPLIER_SERVICE_URL:${CATALOG_SERVICE_URL:http://localhost:8085}}
+              predicates:
+                - Path=/api/catalog-service/suppliers/**,/api/catalog-service/operational-services/carriers/**
+              filters:
+                - RewritePath=/api/catalog-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: supplierService }
+            - id: supplier-service-legacy
+              order: -140
+              uri: ${SUPPLIER_SERVICE_URL:${CATALOG_SERVICE_URL:http://localhost:8085}}
+              predicates:
+                - Path=/api/suppliers/**,/api/operational-services/carriers/**
+              filters:
+                - name: CircuitBreaker
+                  args: { name: supplierService }
+            # Explicit service prefixes are aliases. Controllers keep their existing
+            # paths and security rules until consumers can be migrated safely.
+            - id: customer-service-explicit
+              order: -120
+              uri: ${CUSTOMER_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/customer-service/customers/**,/api/customer-service/recipients/**,/api/customer-service/vat-validations/**
+              metadata:
+                response-timeout: 18000
+              filters:
+                - RewritePath=/api/customer-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: customerService }
+            - id: shipment-service-explicit
+              order: -120
+              uri: ${SHIPMENT_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api/shipment-service/shipments/**,/api/shipment-service/customers/*/services
+              filters:
+                - RewritePath=/api/shipment-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: shipmentService }
+            - id: pickup-service-explicit
+              order: -120
+              uri: ${PICKUP_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/pickup-service/pickup-points/**
+              filters:
+                - RewritePath=/api/pickup-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: pickupService }
+            - id: workforce-service-explicit
+              order: -120
+              uri: ${WORKFORCE_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/workforce-service/reference-data/**,/api/workforce-service/collaborators/**
+              filters:
+                - RewritePath=/api/workforce-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: workforceService }
+            - id: identity-service-explicit
+              order: -120
+              uri: ${IDENTITY_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/identity-service/admin/users/**
+              filters:
+                - RewritePath=/api/identity-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: identityService }
+            - id: catalog-service-explicit
+              order: -120
+              uri: ${CATALOG_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/catalog-service/operational-services/**,/api/catalog-service/service-groups/**,/api/catalog-service/billing/zones/**,/api/catalog-service/additional-fees/**,/api/catalog-service/suppliers/**
+              filters:
+                - RewritePath=/api/catalog-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: catalogService }
+            - id: pricing-service-explicit
+              order: -120
+              uri: ${PRICING_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/pricing-service/pricing/**
+              filters:
+                - RewritePath=/api/pricing-service/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: pricingService }
             - id: shipment-customer-services
               order: -100
               uri: ${SHIPMENT_SERVICE_URL:http://localhost:8087}
@@ -79,7 +192,7 @@ spring:
             - id: workforce-service
               uri: ${WORKFORCE_SERVICE_URL:http://localhost:8083}
               predicates:
-                - Path=/api/reference-data/**
+                - Path=/api/reference-data/**,/api/collaborators/**
               filters:
                 - name: CircuitBreaker
                   args: { name: workforceService }
@@ -90,6 +203,16 @@ spring:
               filters:
                 - name: CircuitBreaker
                   args: { name: identityService }
+            # Canonical catalogue URLs; retain the existing URLs during migration.
+            - id: catalog-domain
+              order: -20
+              uri: ${CATALOG_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/catalog/operational-services/**,/api/catalog/service-groups/**,/api/catalog/billing/zones/**
+              filters:
+                - RewritePath=/api/catalog/(?<resource>.*), /api/${resource}
+                - name: CircuitBreaker
+                  args: { name: catalogService }
             - id: catalog-service
               uri: ${CATALOG_SERVICE_URL:http://localhost:8085}
               predicates:

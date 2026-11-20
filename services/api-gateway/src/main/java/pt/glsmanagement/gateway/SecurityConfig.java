@@ -80,8 +80,9 @@ class SecurityConfig {
                 .map(String::trim).filter(value -> !value.isEmpty()).toList());
         configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
-                HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "Idempotency-Key", CorrelationIdFilter.HEADER));
+                HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "Idempotency-Key", "Idempotency-Status", CorrelationIdFilter.HEADER));
         configuration.setExposedHeaders(List.of(
+                "X-Operation-State", "Retry-After", "Location",
                 CorrelationIdFilter.HEADER,
                 "X-RateLimit-Remaining",
                 "X-RateLimit-Replenish-Rate",

@@ -21,7 +21,7 @@ Atualizado em 9 de setembro de 2026.
 - Clientes, pesquisa, estados, código por agência, NIF único normalizado e criação sincronizada de Destinatários.
 - Validação VIES de empresas e preenchimento auxiliar dos dados fiscais devolvidos.
 - CRUD e validação de horários de Pontos Pickup.
-- Perfis e categorias profissionais auditáveis; interface de Colaboradores ainda sem persistência do colaborador.
+- Perfis/categorias auditáveis e fichas de colaboradores persistidas no Workforce.
 - Serviços operacionais, grupos e zonas de faturação no Catálogo.
 - Tabelas, rotas independentes, escalões e simulação no serviço de Preços.
 - Envios persistidos na base própria `shipment`, com snapshots obtidos por contratos autenticados de Clientes e Preços.
@@ -29,7 +29,7 @@ Atualizado em 9 de setembro de 2026.
 ## Parcial ou deliberadamente adiado
 
 - A associação de Pontos Pickup a entregas e levantamentos ainda não está integrada no workflow de Envios.
-- Colaboradores têm interface e catálogos, mas não persistência da ficha completa.
+- Colaboradores: criação/consulta persistidas; edição da ficha e fotografia ainda pendentes.
 - Fornecedores permanecem em *stand by*.
 - Não existe integração real com a API GLS; o fornecedor logístico continua isolado por uma interface mock.
 - O API Gateway está operacional e o frontend já aponta para ele. O backend/base legados foram retirados do arranque,
@@ -337,6 +337,48 @@ Comandos, resultados, recursos e limitações:
 [OBSERVABILITY_REMAINING.md](OBSERVABILITY_REMAINING.md).
 
 ## Blocos de versionamento
+
+### Agência única LTFT (24/09/2026)
+
+- [x] Frontend e contratos ativos unificados em LTFT: clientes, colaboradores,
+  fornecedores e restrições de serviços operacionais.
+- [x] Contador único de clientes sem prefixo geográfico; códigos antigos preservados.
+- [x] Migrations aditivas Customer V2, Workforce V3 e Catalog V5; deduplicação de
+  bloqueios sem abrir acessos; fornecedores/moradas/referências não fundidos.
+- [x] PostgreSQL isolado: migrações em seis cenários, constraints, esgotamento do
+  contador, JSON de fornecedores e seed reexecutável sem eliminação de clientes.
+- [x] Build frontend e imagens dos três serviços.
+- [x] Reactor Maven: 222 testes, sem falhas/erros/skips; dados locais verificados
+  antes/depois das migrations, preservando códigos e restantes campos.
+- [x] E2E browser/API LTFT, fornecedores, colaboradores/Keycloak e taxas adicionais
+  aprovados em 30/09/2026, após ajuste de CPU de Catalog e Workforce.
+- [x] Primeiro login após arranque a frio das JVM validado em duas execuções em
+  01/10/2026: clientes/perfis/categorias 200 sem retries do teste. Identity prepara
+  JWT/JWKS e leitura JML antes de ficar saudável; Keycloak usa issuer estável.
+  23 testes Identity aprovados. Bases/Redis permaneceram ligados; não é teste
+  de recuperação integral do Docker nem de carga (ver `docs/LTFT_UNIFICATION.md`).
+- [ ] Workforce: primeira criação após reinício ainda pode exceder o deadline
+  de 8 s (01/10: backend 201 em 8.1 s, Gateway 504; JML 24 ms). Aumentar CPU
+  reduziu a limitação mas não resolveu todos os custos de primeiro uso.
+- A futura distinção através dos fornecedores não foi implementada. Procedimento,
+  política de migração e verificações em `docs/LTFT_UNIFICATION.md`.
+
+### Colaboradores e criação explícita de contas (23/09/2026)
+
+- [x] Botão Guardar colaborador ligado à persistência Workforce, código automático,
+  referências por ID, validações e auditoria.
+- [x] Listagem real com pesquisa/filtro/paginação e consulta completa restrita a ADMIN.
+- [x] Administração: botão Criar conta no Keycloak, reutilizando Identity/JML, sem
+  criar contas automaticamente ao guardar a ficha nem conceder permissões pelo catálogo.
+- [x] Build frontend e 13 testes Java selecionados aprovados.
+- [x] Migrations Workforce/Identity aplicadas; E2E browser da ficha e criação de conta
+  de teste aprovado em 24/09/2026, incluindo associação persistida, duplicado 409,
+  definição/confirmar/mostrar password e alteração de perfil na vista lateral.
+- [x] 15 testes Identity selecionados aprovados; build frontend aprovado.
+- [x] Associação explícita colaborador–Keycloak, vista lateral com revisão de perfil,
+  password/confirmar/mostrar e opção de alteração no primeiro login; menu extra removido.
+- Limitações: fotografia e edição da ficha ainda não implementadas.
+  Detalhes em `docs/COLLABORATORS.md`.
 
 ### Fornecedores — dados gerais (23/09/2026)
 

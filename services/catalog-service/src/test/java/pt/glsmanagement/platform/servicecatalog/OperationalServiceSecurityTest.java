@@ -25,12 +25,14 @@ class OperationalServiceSecurityTest {
 
     @Test void anonymousCannotRead() throws Exception {
         mvc.perform(get("/api/operational-services")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/catalog-service/operational-services")).andExpect(status().isUnauthorized());
     }
 
     @Test @WithMockUser(roles = "OPERATOR")
     void operatorCanReadAndUseHead() throws Exception {
         when(service.list(null)).thenReturn(List.of());
         mvc.perform(get("/api/operational-services")).andExpect(status().isOk());
+        mvc.perform(get("/api/catalog-service/operational-services")).andExpect(status().isOk());
         mvc.perform(head("/api/operational-services")).andExpect(status().isOk());
     }
 
@@ -47,6 +49,12 @@ class OperationalServiceSecurityTest {
     }
 
     @Test @WithMockUser(roles = "ADMIN")
+    void directExplicitAliasIsReadOnly() throws Exception {
+        mvc.perform(post("/api/catalog-service/operational-services").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test @WithMockUser(roles = "ADMIN")
     void acceptsTheCompleteFrontendContract() throws Exception {
         var payload = """
                 {
@@ -59,7 +67,7 @@ class OperationalServiceSecurityTest {
                   "characteristics":{"pickupOnly":false,"mailVatZero":false,"international":false,"seaTransport":false,"airTransport":false,"courier":false,"forceImport":false,"forceExport":false},
                   "additionalServices":{"allowsCod":true,"allowsReturn":true,"allowsPudo":true,"requiresDeliveryPin":false},
                   "definitions":{"requiresEmail":true,"autoSubmitWebservice":false,"requiresKilometres":false,"forceReturn":false,"noPickup":false,"requiresDimensions":true,"insuredValue":false,"mapIdentifier":null},
-                  "restrictions":{"exclusiveCustomerIds":[],"blockedAgencies":["LTFT02"]}
+                  "restrictions":{"exclusiveCustomerIds":[],"blockedAgencies":["LTFT"]}
                 }
                 """;
         mvc.perform(post("/api/operational-services").contentType(MediaType.APPLICATION_JSON).content(payload))
@@ -67,4 +75,3 @@ class OperationalServiceSecurityTest {
         verify(service).create(any(), anyString());
     }
 }
-

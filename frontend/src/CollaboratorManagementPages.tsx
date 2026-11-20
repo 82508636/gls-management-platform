@@ -109,14 +109,14 @@ export function ReferenceManagementPage({ auth, createTitle, description, editTi
     <ContextualPageHeading trail={trail} title={title}/>
     <section className="panel list-panel">
       <div className="reference-toolbar">
-        <div className="toolbar-actions"><button onClick={create}>+ Novo</button><button className="secondary" onClick={onBack}>Voltar ao colaborador</button><label>ID ou designação<input value={search} onChange={event => setSearch(event.target.value)} placeholder="Pesquisar…"/></label></div>
-        <span className="results-summary">{visibleItems.length} de {items.length} registos</span>
+        <div className="toolbar-actions"><button data-ui-action="create" onClick={create}>+ Novo</button><button className="secondary" onClick={onBack}>Voltar ao colaborador</button><label>ID ou designação<input value={search} onChange={event => setSearch(event.target.value)} placeholder="Pesquisar…"/></label></div>
       </div>
       <p className="reference-description">{description}</p>
       {error && !formOpen && <p className="error">{error}</p>}
       <div className="table-wrap reference-table"><table><thead><tr><th>ID</th><th>Designação</th><th>Estado</th><th>Criado</th><th>Última alteração</th><th>Ações</th></tr></thead><tbody>
         {visibleItems.map(item => <tr key={item.id}><td><strong className="customer-code">{item.id}</strong></td><td><strong>{item.designation}</strong></td><td><span className={item.active ? 'badge active' : 'badge'}>{item.active ? 'Ativo' : 'Inativo'}</span></td><td>{formatAuditDate(item.createdAt)}<small>{item.createdBy}</small></td><td>{formatAuditDate(item.updatedAt)}<small>{item.updatedBy}</small></td><td><div className="row-actions"><button className="secondary" onClick={() => edit(item)}>Editar</button><button className={item.active ? 'danger-link' : 'secondary'} onClick={() => void toggle(item)}>{item.active ? 'Inativar' : 'Ativar'}</button></div></td></tr>)}
       </tbody></table></div>
+      <div className="pagination"><span>{visibleItems.length} de {items.length} registos</span></div>
     </section>
     {formOpen && <div className="overlay" onMouseDown={event => { if (event.target === event.currentTarget) closeForm() }}><aside className="partial reference-partial" role="dialog" aria-modal="true" aria-labelledby="reference-form-title"><div className="partial-head"><div><h2 id="reference-form-title">{editingId ? editTitle : createTitle}</h2><p>Os campos assinalados com * são obrigatórios.</p></div><button className="close" onClick={closeForm} aria-label="Fechar">×</button></div><form className="reference-form" onSubmit={event => void save(event)}><label>ID *<input required disabled={Boolean(editingId)} value={id} onChange={event => setId(event.target.value)} placeholder={idHint}/><small>O ID é imutável depois da criação.</small></label><label>Designação *<input required maxLength={120} value={designation} onChange={event => setDesignation(event.target.value)}/></label>{error && <p className="error">{error}</p>}<div className="actions"><button type="button" className="secondary" onClick={closeForm}>Cancelar</button><button type="submit">Guardar</button></div></form></aside></div>}
   </main>

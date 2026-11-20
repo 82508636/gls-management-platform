@@ -46,7 +46,7 @@ class RemoteCustomerReferenceLookupTest {
     @Test
     void forwardsTheJwtAndUsesTheCustomerDecision() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/internal/v1/customers/existence", exchange -> {
+        server.createContext("/internal/v1/customer-service/customers/existence", exchange -> {
             assertThat(exchange.getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer catalog-token");
             var request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             assertThat(request).contains("ids");

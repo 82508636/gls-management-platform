@@ -2,38 +2,19 @@ BEGIN;
 
 LOCK TABLE customer_code_counters IN ROW EXCLUSIVE MODE;
 
-DELETE FROM shipments
-WHERE customer_id IN (
-    SELECT id FROM customers WHERE billing_reference LIKE 'FAKE-SEED-%'
-);
-
-DELETE FROM customers
-WHERE billing_reference LIKE 'FAKE-SEED-%';
-
 DO $$
 DECLARE
-    start_ltft01 INTEGER;
-    start_ltft02 INTEGER;
+    start_ltft INTEGER;
 BEGIN
-    SELECT COALESCE(MAX(SUBSTRING(customer_code FROM 2)::INTEGER) + 1, 1)
-    INTO start_ltft01
-    FROM customers
-    WHERE agency = 'LTFT01';
-
-    SELECT COALESCE(MAX(SUBSTRING(customer_code FROM 2)::INTEGER) + 1, 1)
-    INTO start_ltft02
-    FROM customers
-    WHERE agency = 'LTFT02';
-
-    IF start_ltft01 + 99 > 99999 OR start_ltft02 + 99 > 99999 THEN
+    SELECT next_number INTO STRICT start_ltft FROM customer_code_counters WHERE agency='LTFT';
+    IF start_ltft + 199 > 999999 THEN
         RAISE EXCEPTION 'Not enough customer codes available for the local fake dataset';
     END IF;
 
     WITH source AS (
         SELECT
             number,
-            CASE WHEN number <= 100 THEN 'LTFT01' ELSE 'LTFT02' END AS agency,
-            CASE WHEN number <= 100 THEN number ELSE number - 100 END AS agency_position,
+            'LTFT' AS agency,
             (59000000 + number)::TEXT AS vat_base
         FROM generate_series(1, 200) AS number
     ), calculated AS (
@@ -62,16 +43,13 @@ BEGIN
     )
     SELECT
         gen_random_uuid(),
-        CASE fake_customers.agency
-            WHEN 'LTFT01' THEN '1' || LPAD((start_ltft01 + agency_position - 1)::TEXT, 5, '0')
-            ELSE '2' || LPAD((start_ltft02 + agency_position - 1)::TEXT, 5, '0')
-        END,
+        LPAD((start_ltft + number - 1)::TEXT, 6, '0'),
         'CT' || LPAD(number::TEXT, 3, '0'),
         'Cliente Teste ' || LPAD(number::TEXT, 3, '0') || ', Lda.',
         fake_customers.agency,
         'Rua de Teste ' || number || ', ' || (10 + number % 80),
-        CASE fake_customers.agency WHEN 'LTFT01' THEN '4820-' ELSE '4805-' END || LPAD((number % 999)::TEXT, 3, '0'),
-        CASE fake_customers.agency WHEN 'LTFT01' THEN 'Fafe' ELSE 'Guimarães' END,
+        CASE WHEN number <= 100 THEN '4820-' ELSE '4805-' END || LPAD((number % 999)::TEXT, 3, '0'),
+        CASE WHEN number <= 100 THEN 'Fafe' ELSE 'Guimarães' END,
         'PT',
         'cliente.teste.' || LPAD(number::TEXT, 3, '0') || '@example.test',
         '91' || LPAD((1000000 + number)::TEXT, 7, '0'),
@@ -81,8 +59,8 @@ BEGIN
         'PT:' || fake_customers.vat_number,
         'Cliente Teste ' || LPAD(number::TEXT, 3, '0') || ', Lda.',
         'Rua de Faturação ' || number || ', ' || (10 + number % 80),
-        CASE fake_customers.agency WHEN 'LTFT01' THEN '4820-' ELSE '4805-' END || LPAD((number % 999)::TEXT, 3, '0'),
-        CASE fake_customers.agency WHEN 'LTFT01' THEN 'Fafe' ELSE 'Guimarães' END,
+        CASE WHEN number <= 100 THEN '4820-' ELSE '4805-' END || LPAD((number % 999)::TEXT, 3, '0'),
+        CASE WHEN number <= 100 THEN 'Fafe' ELSE 'Guimarães' END,
         'FAKE-' || LPAD(number::TEXT, 4, '0'),
         'FAKE-SEED-' || LPAD(number::TEXT, 4, '0'),
         'COMPANY',
@@ -96,15 +74,12 @@ BEGIN
         number % 5 <> 0,
         CURRENT_TIMESTAMP - ((200 - number) || ' minutes')::INTERVAL,
         CURRENT_TIMESTAMP
-    FROM fake_customers;
+    FROM fake_customers
+    WHERE NOT EXISTS (SELECT 1 FROM customers WHERE billing_reference='FAKE-SEED-' || LPAD(fake_customers.number::TEXT,4,'0'));
 
     UPDATE customer_code_counters
-    SET next_number = start_ltft01 + 100
-    WHERE agency = 'LTFT01';
-
-    UPDATE customer_code_counters
-    SET next_number = start_ltft02 + 100
-    WHERE agency = 'LTFT02';
+    SET next_number = start_ltft + 200
+    WHERE agency = 'LTFT';
 END $$;
 
 COMMIT;

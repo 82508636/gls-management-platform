@@ -25,6 +25,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest({AccessDecisionController.class, IdentityAdminController.class})
 @Import(SecurityConfig.class)
 class AccessDecisionSecurityTest {
+    @Test
+    void protectsCollaboratorLinksAndAccountCreation() throws Exception {
+        mockMvc.perform(get("/api/admin/users/collaborator-links")).andExpect(status().isUnauthorized());
+        for(String role:List.of("OPERATOR","ACCOUNTING","CUSTOMER","DRIVER","FRONT_DESK")) {
+            mockMvc.perform(get("/api/admin/users/collaborator-links").with(jwtWithRole("user",role))).andExpect(status().isForbidden());
+            mockMvc.perform(head("/api/admin/users/collaborator-links").with(jwtWithRole("user",role))).andExpect(status().isForbidden());
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/admin/users")
+                    .with(jwtWithRole("user",role)).contentType("application/json").content("{}"))
+                    .andExpect(status().isForbidden());
+        }
+        when(lifecycleService.accountLinks()).thenReturn(List.of());
+        mockMvc.perform(get("/api/admin/users/collaborator-links").with(jwtWithRole("admin","ADMIN"))).andExpect(status().isOk());
+    }
     @Autowired MockMvc mockMvc;
     @MockitoBean IdentityAccessControl accessControl;
     @MockitoBean IdentityLifecycleService lifecycleService;
@@ -33,6 +46,8 @@ class AccessDecisionSecurityTest {
     @Test
     void protectsTheInternalDecisionEndpoint() throws Exception {
         mockMvc.perform(get("/internal/v1/access-decisions/self"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/internal/v1/identity-service/access-decisions/self"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -45,6 +60,8 @@ class AccessDecisionSecurityTest {
                 .andExpect(jsonPath("$.allowed").value(true));
         mockMvc.perform(head("/internal/v1/access-decisions/self").with(jwtWithRole("operator-id", "OPERATOR")))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/internal/v1/identity-service/access-decisions/self").with(jwtWithRole("operator-id", "OPERATOR")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(true));
     }
 
     @Test

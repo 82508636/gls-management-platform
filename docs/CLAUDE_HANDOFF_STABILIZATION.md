@@ -123,9 +123,8 @@ Passaram:
 - Bloqueio de self-move e self-leave.
 - Persistência de três eventos de auditoria JML.
 - Criação, consulta, edição, ativação e eliminação de clientes.
-- Códigos `1xxxxx` para LTFT01.
-- Códigos `2xxxxx` para LTFT02.
-- Incremento sequencial dentro da agência.
+- Histórico substituído em 24/09/2026: agência única LTFT e contador sequencial
+  sem prefixo geográfico. Códigos antigos preservados; ver `LTFT_UNIFICATION.md`.
 - Rejeição de NIF duplicado com `409` genérico.
 - Rejeição da alteração de agência.
 - Limite de 50 clientes por pedido no backend.

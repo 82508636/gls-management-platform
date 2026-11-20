@@ -13,7 +13,7 @@ public record CustomerRequest(
         @Size(max = 6) String customerCode,
         @Size(max = 30) String abbreviation,
         @NotBlank @Size(max = 200) String shippingName,
-        @NotBlank @Pattern(regexp = "LTFT01|LTFT02") String agency,
+        @NotBlank @Pattern(regexp = "LTFT") String agency,
         @NotBlank @Size(max = 500) String address,
         @NotBlank @Size(max = 20) String postalCode,
         @NotBlank @Size(max = 120) String locality,

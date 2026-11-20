@@ -2,6 +2,9 @@ import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { cleanupTemporaryUsers } from './e2e-user-cleanup.mjs'
+import { assertTestIsolation } from './assert-test-isolation.mjs'
+
+assertTestIsolation()
 
 const requireFromFrontend = createRequire(new URL('../frontend/package.json', import.meta.url))
 
@@ -149,46 +152,46 @@ async function testJml(page) {
   await assertJoinerFormClears(page, 'cancel')
   await assertJoinerFormClears(page, 'close')
   await assertJoinerFormClears(page, 'overlay')
-  await page.getByRole('button', { name: '+ Novo utilizador' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Novo utilizador' })
+  await page.getByRole('button', { name: '+ Criar conta no Keycloak' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Criar conta no Keycloak' })
   await dialog.getByLabel('Nome', { exact: true }).fill('E2E')
   await dialog.getByLabel('Apelido', { exact: true }).fill('Lifecycle')
   await dialog.getByLabel('Username', { exact: true }).fill(username)
   await dialog.getByLabel('Email', { exact: true }).fill(`${username}@example.test`)
   await dialog.locator('label').filter({ hasText: 'Perfil' }).locator('select').selectOption('OPERATOR')
-  await dialog.getByLabel('Password temporária', { exact: true }).fill(password)
-  await dialog.getByRole('button', { name: 'Criar utilizador' }).click()
+  await dialog.getByLabel('Password', { exact: true }).fill(password)
+  await dialog.getByLabel('Confirmar password', { exact: true }).fill(password)
+  await dialog.getByRole('button', { name: 'Confirmar e criar conta' }).click()
 
   let row = page.locator('tbody tr').filter({ hasText: username })
   await row.waitFor({ timeout: 20_000 })
-  const roleSelect = row.getByLabel(`Perfil de ${username}`)
-  assert(await roleSelect.inputValue() === 'OPERATOR', 'JOINER não atribuiu o perfil OPERATOR.')
-
-  await roleSelect.selectOption('ACCOUNTING')
+  await row.getByRole('button', {name:'OPERATOR · Ver perfil',exact:true}).click()
+  await page.getByRole('dialog').getByLabel('Perfil de acesso').selectOption('ACCOUNTING')
+  await page.getByRole('dialog').getByRole('button', {name:'Guardar perfil',exact:true}).click()
   row = page.locator('tbody tr').filter({ hasText: username })
-  await waitUntil(async () => await row.getByLabel(`Perfil de ${username}`).inputValue() === 'ACCOUNTING', 'MOVER não atribuiu o perfil ACCOUNTING.')
+  await row.getByRole('button',{name:'ACCOUNTING · Ver perfil',exact:true}).waitFor()
 
   page.once('dialog', dialog => dialog.accept())
   await row.getByRole('button', { name: 'Desativar' }).click()
-  await waitUntil(async () => (await page.locator('tbody tr').filter({ hasText: username }).textContent())?.includes('Inativo') === true,
+  await waitUntil(async () => (await page.locator('tbody tr').filter({ hasText: username }).textContent())?.includes('Acesso inativo') === true,
     'LEAVER não desativou o utilizador.')
   console.log('PASS JML Joiner–Mover–Leaver')
 }
 
 async function assertJoinerFormClears(page, closeWith) {
-  await page.getByRole('button', { name: '+ Novo utilizador' }).click()
-  let dialog = page.getByRole('dialog', { name: 'Novo utilizador' })
+  await page.getByRole('button', { name: '+ Criar conta no Keycloak' }).click()
+  let dialog = page.getByRole('dialog', { name: 'Criar conta no Keycloak' })
   await dialog.getByLabel('Username', { exact: true }).fill(`discard-${closeWith}`)
-  await dialog.getByLabel('Password temporária', { exact: true }).fill(password)
+  await dialog.getByLabel('Password', { exact: true }).fill(password)
   if (closeWith === 'cancel') await dialog.getByRole('button', { name: 'Cancelar' }).click()
   else if (closeWith === 'close') await dialog.getByRole('button', { name: 'Fechar' }).click()
   else await page.locator('.overlay').click({ position: { x: 4, y: 4 } })
   await dialog.waitFor({ state: 'detached' })
 
-  await page.getByRole('button', { name: '+ Novo utilizador' }).click()
-  dialog = page.getByRole('dialog', { name: 'Novo utilizador' })
+  await page.getByRole('button', { name: '+ Criar conta no Keycloak' }).click()
+  dialog = page.getByRole('dialog', { name: 'Criar conta no Keycloak' })
   assert(await dialog.getByLabel('Username', { exact: true }).inputValue() === '', `${closeWith}: username JML não foi limpo.`)
-  assert(await dialog.getByLabel('Password temporária', { exact: true }).inputValue() === '', `${closeWith}: password JML não foi limpa.`)
+  assert(await dialog.getByLabel('Password', { exact: true }).inputValue() === '', `${closeWith}: password JML não foi limpa.`)
   assert(await dialog.locator('label').filter({ hasText: 'Perfil' }).locator('select').inputValue() === 'OPERATOR', `${closeWith}: perfil JML não regressou ao inicial.`)
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
 }

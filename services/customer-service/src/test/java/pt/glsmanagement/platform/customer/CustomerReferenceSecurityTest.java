@@ -29,6 +29,16 @@ class CustomerReferenceSecurityTest {
     @MockitoBean JwtDecoder jwtDecoder;
 
     @Test
+    void explicitServiceAliasRetainsTheSamePermissions() throws Exception {
+        var path = "/internal/v1/customer-service/customers/existence";
+        var body = "{\"ids\":[\"00000000-0000-0000-0000-000000000001\"]}";
+        mockMvc.perform(post(path).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(path).with(jwtWithRole("OPERATOR")).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        when(service.allExist(anySet())).thenReturn(true);
+        mockMvc.perform(post(path).with(jwtWithRole("ADMIN")).contentType("application/json").content(body)).andExpect(status().isOk());
+    }
+
+    @Test
     void onlyAdminCanUseTheInternalReferenceContract() throws Exception {
         var body = "{\"ids\":[\"00000000-0000-0000-0000-000000000001\"]}";
         mockMvc.perform(post("/internal/v1/customers/existence")

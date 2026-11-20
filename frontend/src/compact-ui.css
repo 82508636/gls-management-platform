@@ -1,0 +1,83 @@
+/* Shared content styling. Main navigation deliberately remains outside this scope. */
+/* Inline management links must not add a full button's height to field labels. */
+main .supplier-form .supplier-category-heading .supplier-link {
+  min-height: 0 !important;
+  padding: 0 !important;
+  line-height: inherit !important;
+}
+.supplier-top > label,
+.supplier-category-heading {
+  line-height: 16px;
+}
+.supplier-category-heading { flex-wrap: nowrap; }
+.supplier-category-heading .supplier-link { white-space: nowrap; }
+.entities-page > .page-heading h1,
+.workspace-page > .entity-list-title {
+  margin: 8px 0 12px;
+  color: #9a7600;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.collaborator-search :is(input, select, button),
+.hr-personal-form :is(input, select) {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 4px 8px !important;
+  border-radius: 3px !important;
+  font-family: Arial, "Segoe UI", sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: normal;
+}
+:is(main, dialog, [role="dialog"], .login-card) button {
+  font-family: Arial, "Segoe UI", sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 1.3 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  min-height: 28px !important;
+  padding: 5px 10px !important;
+  border-radius: 3px !important;
+  box-shadow: none !important;
+}
+:is(main, dialog, [role="dialog"]) button.secondary {
+  background: #fff;
+  color: #17212b;
+  border: 1px solid #cbd5df;
+}
+:is(main, dialog, [role="dialog"]) button[data-ui-action="create"] {
+  background: #218739 !important;
+  color: #fff !important;
+  border: 1px solid #218739;
+}
+:is(main, dialog, [role="dialog"]) button[data-ui-action="create"]:hover:not(:disabled) { background: #196b2d !important; }
+:is(main, dialog, [role="dialog"]) :is(button[data-ui-action="export"], button.hr-export) {
+  background: #111 !important;
+  color: #fff !important;
+  border: 1px solid #111;
+}
+:is(main, dialog, [role="dialog"]) :is(button[data-ui-action="export"], button.hr-export):hover:not(:disabled) { background: #303030 !important; }
+:is(main, dialog, [role="dialog"]) :is(table, [role="list"], ul, ol) {
+  font-family: Arial, "Segoe UI", sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+}
+:is(main, dialog, [role="dialog"]) table :is(th, td) {
+  font-family: Arial, "Segoe UI", sans-serif !important;
+  font-size: 12px !important;
+  line-height: 1.4;
+  padding: 6px 8px;
+}
+:is(main, dialog, [role="dialog"]) table thead th {
+  font-size: 11px !important;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+:is(main, dialog, [role="dialog"]) table :is(strong, a, span) { font-size: inherit; }
+:is(main, dialog, [role="dialog"]) table small { font-size: 11px; }
+:is(main, dialog, [role="dialog"]) button:focus-visible { outline: 2px solid #08749c; outline-offset: 2px; }

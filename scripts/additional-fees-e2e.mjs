@@ -1,3 +1,5 @@
+import {assertTestIsolation} from './assert-test-isolation.mjs'
+assertTestIsolation()
 // Local smoke test: real OIDC, browser and database. Cleans only its own temporary fee/user.
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -6,9 +8,9 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
-const compose=['compose','-f','compose.yaml','-f','compose.dev.yaml']
+const compose=['compose','-f','compose.yaml','-f','compose.test.yaml']
 const config=JSON.parse(execFileSync('docker',[...compose,'config','--format','json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}))
-assert.equal(config.name,'gls-management-platform','Run only against the local development project')
+assert.equal(config.name,'gls-management-platform-test','Executar apenas no ambiente de testes isolado')
 const {chromium}=createRequire(new URL('../work/e2e-runtime/package.json',import.meta.url))('playwright')
 const suffix=randomBytes(8).toString('hex'), username=`e2e-fees-${suffix}`, code=`E2E_${suffix.toUpperCase()}`
 const password=`Test-${randomBytes(20).toString('base64url')}!aA1`

@@ -76,7 +76,7 @@ final class IdentityAccessWebFilter implements WebFilter {
                 .flatMap(optional -> optional.<Mono<Void>>map(authentication -> Mono.defer(() -> {
                     var attempt = metrics.start();
                     return identity.get()
-                        .uri("/internal/v1/access-decisions/self")
+                        .uri("/internal/v1/identity-service/access-decisions/self")
                         .headers(headers -> {
                             headers.setBearerAuth(authentication.getToken().getTokenValue());
                             String id = exchange.getRequest().getHeaders().getFirst(CorrelationIdFilter.HEADER);

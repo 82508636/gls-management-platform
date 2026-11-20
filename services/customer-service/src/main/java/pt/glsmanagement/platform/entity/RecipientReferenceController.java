@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/internal/v1/recipients")
+@RequestMapping({"/internal/v1/recipients", "/internal/v1/customer-service/recipients"})
 class RecipientReferenceController {
     private final RecipientRegistrationService service;
 

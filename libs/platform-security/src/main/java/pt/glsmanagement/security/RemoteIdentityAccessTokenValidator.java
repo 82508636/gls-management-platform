@@ -34,7 +34,7 @@ final class RemoteIdentityAccessTokenValidator implements OAuth2TokenValidator<J
     public OAuth2TokenValidatorResult validate(Jwt jwt) {
         var attempt = metrics.start();
         try {
-            var decision = identity.get().uri("/internal/v1/access-decisions/self")
+            var decision = identity.get().uri("/internal/v1/identity-service/access-decisions/self")
                     .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
                     .retrieve().body(AccessDecision.class);
             if (decision == null || decision.allowed() == null) {

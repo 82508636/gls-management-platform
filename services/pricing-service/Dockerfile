@@ -11,6 +11,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f libs/platform-s
 COPY services/pricing-service/pom.xml services/pricing-service/pom.xml
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f services/pricing-service/pom.xml -DskipTests dependency:go-offline
 COPY services/pricing-service/src services/pricing-service/src
+ARG MAVEN_OPTS="-Xmx256m -XX:ActiveProcessorCount=2"
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f services/pricing-service/pom.xml -DskipTests package
 
 FROM eclipse-temurin:21-jre

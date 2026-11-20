@@ -1,3 +1,5 @@
+import {assertTestIsolation} from './assert-test-isolation.mjs'
+assertTestIsolation()
 // Local development smoke test. Cleans only its own random supplier/category/user.
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -6,9 +8,9 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
-const compose=['compose','-f','compose.yaml','-f','compose.dev.yaml']
+const compose=['compose','-f','compose.yaml','-f','compose.test.yaml']
 const config=JSON.parse(execFileSync('docker',[...compose,'config','--format','json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}))
-assert.equal(config.name,'gls-management-platform','Run only against the local development project')
+assert.equal(config.name,'gls-management-platform-test','Executar apenas no ambiente de testes isolado')
 const {chromium}=createRequire(new URL('../work/e2e-runtime/package.json',import.meta.url))('playwright')
 const suffix=randomBytes(8).toString('hex'), username=`e2e-suppliers-${suffix}`, code=`E2E_${suffix.toUpperCase()}`
 const password=`Test-${randomBytes(20).toString('base64url')}!aA1`
@@ -79,7 +81,7 @@ try {
   await page.getByLabel('Empresa *',{exact:true}).fill('Empresa teste E2E')
   await page.getByLabel('Designação social',{exact:true}).fill('Fornecedor teste E2E')
   await page.getByLabel('É transportador',{exact:true}).check()
-  await page.getByLabel('[LTFT02] Taipas',{exact:true}).check()
+  await page.getByLabel('LTFT',{exact:true}).check()
   await page.getByLabel('Observações',{exact:true}).fill('Teste temporário de persistência')
   await page.screenshot({path:`${root}/work/runtime/suppliers-desktop.png`,fullPage:true})
   const createResponse=page.waitForResponse(r=>r.url()===`${gateway}/api/suppliers` && r.request().method()==='POST')
@@ -87,7 +89,7 @@ try {
   const created=await createResponse; assert.equal(created.status(),201,'Create supplier')
   const supplier=await created.json()
   assert.equal(supplier.data.shortName,code);assert.equal(supplier.createdBy,username)
-  assert.equal(supplier.data.authorizedAgencies.length,2);assert(supplier.code>0)
+  assert.deepEqual(supplier.data.authorizedAgencies,['LTFT']);assert.equal(supplier.data.billingAgency,'LTFT');assert(supplier.code>0)
   await page.getByPlaceholder('Código, designação ou NIF').waitFor()
   await page.reload()
   await page.getByPlaceholder('Código, designação ou NIF').fill(code)
@@ -101,7 +103,7 @@ try {
   const edited=await updated.json();assert.equal(edited.data.active,false);assert(edited.version>supplier.version)
   const call=(path,body)=>fetch(`${gateway}/api${path}`,{method:'PUT',headers:{Authorization:accessToken,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})
   assert.equal((await call(`/suppliers/${supplier.id}`,{...supplier.data,version:supplier.version})).status,409,'Stale version')
-  assert.equal((await call(`/suppliers/${supplier.id}`,{...edited.data,version:edited.version,authorizedAgencies:['LTFT02']})).status,422,'Billing agency validation')
+  assert.equal((await call(`/suppliers/${supplier.id}`,{...edited.data,version:edited.version,authorizedAgencies:[]})).status,400,'Billing agency validation')
   assert.equal((await call(`/suppliers/${supplier.id}`,{...edited.data,version:edited.version,iban:'INVALID'})).status,422,'Invalid IBAN')
   await row.getByRole('button',{name:'Editar',exact:true}).click()
   await page.setViewportSize({width:390,height:844})

@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { assertTestIsolation } from './assert-test-isolation.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const gatewayOnly = process.argv.includes('--gateway-only')
@@ -12,11 +13,12 @@ if (gatewayOnly && browserOnly) throw new Error('Choose --gateway-only or --brow
 if (process.argv.slice(2).some(arg => !known.has(arg))) throw new Error('Unknown argument; use --help')
 if (process.argv.includes('--help')) {
   console.log('node scripts/test-local-platform.mjs [--gateway-only | --browser-only]')
-  console.log('Tests the running local platform using temporary users, removed by the security suite.')
+  console.log('Tests only the verified isolated compose.test.yaml environment.')
   console.log('Does not start, rebuild or delete infrastructure. Full mode requires frontend + Playwright.')
   process.exit(0)
 }
-const compose = process.env.COMPOSE_FILE ? ['compose'] : ['compose', '-f', 'compose.yaml', '-f', 'compose.dev.yaml']
+assertTestIsolation()
+const compose = ['compose', '-f', 'compose.yaml', '-f', 'compose.test.yaml']
 const config = JSON.parse(execFileSync('docker', [...compose, 'config', '--format', 'json'], {
   cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
 }))
@@ -28,6 +30,7 @@ const env = {
   E2E_GATEWAY_ONLY: String(gatewayOnly),
   E2E_BROWSER_ONLY: String(browserOnly),
   E2E_CORRELATION_LOGS: 'true',
+  COMPOSE_FILE: [join(root,'compose.yaml'),join(root,'compose.test.yaml')].join(delimiter),
 }
 // Optional local test dependency, deliberately outside tracked application dependencies.
 const localModules = join(root, 'work', 'e2e-runtime', 'node_modules')

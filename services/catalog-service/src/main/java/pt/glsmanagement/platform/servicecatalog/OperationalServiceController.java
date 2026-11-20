@@ -10,12 +10,13 @@ import java.util.*;
 import static pt.glsmanagement.platform.servicecatalog.OperationalServiceDtos.*;
 
 @RestController
-@RequestMapping("/api/operational-services")
+@RequestMapping({"/api/operational-services", "/api/catalog-service/operational-services"})
 class OperationalServiceController {
     private final OperationalServiceService service;
     OperationalServiceController(OperationalServiceService service) { this.service = service; }
 
     @GetMapping List<Summary> list(@RequestParam(required = false) Boolean active) { return service.list(active); }
+    @GetMapping("/eligible") List<Summary> eligible(@RequestParam String country,@RequestParam String postalCode,@RequestParam(required=false) UUID customerId){return service.eligible(country,postalCode,customerId);}
     @GetMapping("/{id}") Response detail(@PathVariable UUID id) { return service.detail(id); }
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
@@ -39,4 +40,3 @@ class OperationalServiceController {
         return value == null || value.isBlank() ? "Sistema" : value;
     }
 }
-

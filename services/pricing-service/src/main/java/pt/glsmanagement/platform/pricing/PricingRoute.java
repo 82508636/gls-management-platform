@@ -42,7 +42,7 @@ class PricingRoute {
     void update(String code, String designation, String destinationCountry, String commitment, BigDecimal volumetricFactor,
                 BigDecimal maxPieceWeight, BigDecimal maxDimensions, BigDecimal additionalStep,
                 BigDecimal additionalPrice, boolean enabled, int sortOrder) {
-        plan.requireDraft();
+        plan.requireEditable();
         this.code = code;
         apply(designation, destinationCountry, commitment, volumetricFactor, maxPieceWeight,
                 maxDimensions, additionalStep, additionalPrice, enabled, sortOrder);

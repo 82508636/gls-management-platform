@@ -2,14 +2,14 @@ name: gls-management-platform-test
 
 x-test-postgres: &test-postgres
   cpus: "${TEST_POSTGRES_CPUS:-0.30}"
-  mem_limit: "${TEST_POSTGRES_MEMORY:-224m}"
-  command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=40", "-c", "work_mem=2MB"]
+  mem_limit: "${TEST_POSTGRES_MEMORY:-128m}"
+  command: ["postgres", "-c", "shared_buffers=24MB", "-c", "max_connections=30", "-c", "work_mem=2MB"]
 
 x-test-spring-service: &test-spring-service
   cpus: "${TEST_SERVICE_CPUS:-0.75}"
-  mem_limit: "${TEST_SERVICE_MEMORY:-512m}"
+  mem_limit: "${TEST_SERVICE_MEMORY:-384m}"
   environment:
-    JAVA_TOOL_OPTIONS: "${TEST_JAVA_TOOL_OPTIONS:--Xms64m -Xmx288m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+    JAVA_TOOL_OPTIONS: "${TEST_JAVA_TOOL_OPTIONS:--Xms48m -Xmx176m -Xss512k -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
 
 services:
   alloy:
@@ -56,10 +56,13 @@ services:
     tmpfs: ["/var/lib/postgresql/data"]
   keycloak:
     cpus: "${TEST_KEYCLOAK_CPUS:-1.00}"
-    mem_limit: "${TEST_KEYCLOAK_MEMORY:-896m}"
+    mem_limit: "${TEST_KEYCLOAK_MEMORY:-640m}"
+    healthcheck:
+      start_period: 240s
     environment:
-      JAVA_OPTS_KC_HEAP: "${TEST_KEYCLOAK_JAVA_OPTS:--Xms96m -Xmx512m}"
+      JAVA_OPTS_KC_HEAP: "${TEST_KEYCLOAK_JAVA_OPTS:--Xms64m -Xmx320m}"
     ports: ["127.0.0.1:8180:8080"]
+    tmpfs: ["/opt/keycloak/data:uid=1000,gid=1000,mode=0700"]
   pickup-service:
     <<: *test-spring-service
   customer-service:
@@ -74,11 +77,17 @@ services:
     <<: *test-spring-service
   shipment-service:
     <<: *test-spring-service
+    environment:
+      JAVA_TOOL_OPTIONS: "${TEST_JAVA_TOOL_OPTIONS:--Xms48m -Xmx176m -Xss512k -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
+      SERVICE_READ_TIMEOUT: "${TEST_SERVICE_READ_TIMEOUT:-12s}"
   api-gateway:
     cpus: "${TEST_GATEWAY_CPUS:-0.75}"
-    mem_limit: "${TEST_GATEWAY_MEMORY:-512m}"
+    mem_limit: "${TEST_GATEWAY_MEMORY:-384m}"
     environment:
-      JAVA_TOOL_OPTIONS: "${TEST_GATEWAY_JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=80m -XX:+UseSerialGC -XX:ActiveProcessorCount=2}"
+      JAVA_TOOL_OPTIONS: "${TEST_GATEWAY_JAVA_TOOL_OPTIONS:--Xms48m -Xmx176m -Xss512k -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
+      GATEWAY_IDENTITY_TIMEOUT: "${TEST_GATEWAY_IDENTITY_TIMEOUT:-8s}"
+      GATEWAY_CIRCUIT_BREAKER_TIMEOUT: "${TEST_GATEWAY_CIRCUIT_BREAKER_TIMEOUT:-18s}"
+      GATEWAY_RESPONSE_TIMEOUT: "${TEST_GATEWAY_RESPONSE_TIMEOUT:-20s}"
     ports: ["127.0.0.1:8090:8090"]
 
 volumes:

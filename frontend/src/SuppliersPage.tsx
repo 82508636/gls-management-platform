@@ -1,8 +1,14 @@
+import {useScopedAuth,useLatestRead} from './useScopedAuth'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { AuthSession } from './auth'
 import { countries, type VatValidationResult } from './CustomerFormFields'
 import { apiUrl } from './api'
 import { ContextualPageHeading } from './ContextualPageHeading'
+import { SupplierAddresses } from './SupplierAddresses'
+import { SupplierCertificates,certificateStatus,type Certificate } from './SupplierCertificates'
+import { SupplierLedger,type Ledger } from './SupplierLedger'
+import {EntityHistory} from './EntityHistory'
+import { SupplierDocuments } from './SupplierDocuments'
 import './suppliers.css'
 
 type Address = { country: string; street: string; postalCode: string; locality: string }
@@ -16,9 +22,9 @@ type Data = {
 type Audit = { version: number; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string }
 type Supplier = Audit & { id: string; code: number; data: Data }
 type Category = Audit & { id: string; designation: string; active: boolean; color: string }
-const agencies: Record<string,string> = { LTFT01:'[LTFT01] Fafe', LTFT02:'[LTFT02] Taipas' }
+const agencies: Record<string,string> = { LTFT:'LTFT' }
 const address = (): Address => ({ country:'PT', street:'', postalCode:'', locality:'' })
-const empty = (): Data => ({ shortName:'',categoryId:'',carrier:false,freightForwarder:false,active:true,company:'',billingAddress:address(),vatNumber:'',legalName:'',responsible:'',billingAgency:'LTFT01',withholding:null,vatRegime:'NORMAL',billingEmail:'',trafficEmail:'',phone:'',mobile:'',shippingAddress:address(),payment:'DAYS_30',iban:'',swift:'',authorizedAgencies:['LTFT01'],language:'pt-PT',notes:'' })
+const empty = (): Data => ({ shortName:'',categoryId:'',carrier:false,freightForwarder:false,active:true,company:'',billingAddress:address(),vatNumber:'',legalName:'',responsible:'',billingAgency:'LTFT',withholding:null,vatRegime:'NORMAL',billingEmail:'',trafficEmail:'',phone:'',mobile:'',shippingAddress:address(),payment:'DAYS_30',iban:'',swift:'',authorizedAgencies:['LTFT'],language:'pt-PT',notes:'' })
 const options = (values: Record<string,string>) => Object.entries(values).map(([key,label])=><option key={key} value={key}>{label}</option>)
 async function request<T>(auth: AuthSession,path: string,init?: RequestInit): Promise<T> {
   const response = await auth.fetch(`${apiUrl}${path}`,init)
@@ -31,28 +37,32 @@ async function request<T>(auth: AuthSession,path: string,init?: RequestInit): Pr
 }
 const json = (method: string,body: unknown): RequestInit => ({ method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body) })
 
-export function SuppliersPage({auth}: {auth: AuthSession}) {
+export function SuppliersPage({auth:sourceAuth}: {auth: AuthSession}) {
+  const auth=useScopedAuth(sourceAuth)
   const [items,setItems]=useState<Supplier[]>([]), [categories,setCategories]=useState<Category[]>([])
   const [loading,setLoading]=useState(true), [error,setError]=useState(''), [query,setQuery]=useState('')
   const [editor,setEditor]=useState<Supplier|'NEW'|null>(null), [manageCategories,setManageCategories]=useState(false)
   const allowed=auth.roles.some(role=>['ADMIN','ACCOUNTING'].includes(role)), admin=auth.roles.includes('ADMIN')
+  const beginRead=useLatestRead()
   async function load() {
+    const signal=beginRead()
     setLoading(true); setError('')
-    try { const [rows,cats]=await Promise.all([request<Supplier[]>(auth,'/suppliers'),request<Category[]>(auth,'/suppliers/categories')]); setItems(rows);setCategories(cats) }
-    catch(e) { setError((e as Error).message) } finally { setLoading(false) }
+    try { const [rows,cats]=await Promise.all([request<Supplier[]>(auth,'/suppliers',{signal}),request<Category[]>(auth,'/suppliers/categories',{signal})]); if(!signal.aborted){setItems(rows);setCategories(cats);setError('')} }
+    catch(e) { if(!signal.aborted)setError((e as Error).message) } finally { if(!signal.aborted)setLoading(false) }
   }
   useEffect(()=>{ if(allowed) void load() },[allowed])
   if(!allowed) return <main className="workspace-page"><p role="alert">Apenas Administração e Contabilidade podem consultar fornecedores.</p></main>
   return <main className="workspace-page suppliers-page">
     <ContextualPageHeading title="Fornecedores" trail={['Entidades','Fornecedores']}/>
-    {error && <p role="alert">{error} <button onClick={()=>void load()}>Tentar novamente</button></p>}
-    {editor ? <SupplierEditor key={editor==='NEW'?'new':editor.id} auth={auth} supplier={editor==='NEW'?null:editor} categories={categories} admin={admin} onCategories={()=>setManageCategories(true)} onClose={()=>setEditor(null)} onSaved={()=>{setEditor(null);void load()}}/> : <section className="panel">
-      <div className="supplier-toolbar">{admin && <button disabled={loading || !!error} onClick={()=>setEditor('NEW')}>+ Novo fornecedor</button>}
+    {error && <p role="alert">{error}</p>}
+    {editor ? <SupplierEditor key={editor==='NEW'?'new':editor.id} auth={auth} supplier={editor==='NEW'?null:editor} categories={categories} admin={admin} onCategories={()=>setManageCategories(true)} onClose={()=>setEditor(null)} onSaved={()=>{setEditor(null);void load()}}/> : <section className="panel supplier-list-panel">
+      <div className="entity-list-toolbar"><div className="entity-list-actions">{admin && <button disabled={loading || !!error} data-ui-action="create" onClick={()=>setEditor('NEW')}>+ Novo fornecedor</button>}
         {admin && <button className="secondary" onClick={()=>setManageCategories(true)}>Gerir categorias</button>}
-        <label>Pesquisar<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Código, designação ou NIF"/></label>
+        </div><div className="entity-list-search"><label>Pesquisar<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Código, designação ou NIF"/></label></div>
       </div>
-      {loading ? <p role="status">A carregar fornecedores…</p> : !error && <div className="supplier-table"><table><thead><tr><th>Código</th><th>Designação</th><th>Categoria</th><th>NIF</th><th>Transportador</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
-        {items.filter(s=>`${s.code} ${s.data.shortName} ${s.data.legalName} ${s.data.vatNumber}`.toLocaleLowerCase('pt').includes(query.toLocaleLowerCase('pt'))).map(s=><tr key={s.id}><td>{s.code}</td><td>{s.data.shortName}</td><td>{categories.find(c=>c.id===s.data.categoryId)?.designation ?? 'Indisponível'}</td><td>{s.data.vatNumber || '—'}</td><td>{s.data.carrier?'Sim':'Não'}</td><td>{s.data.active?'Ativo':'Inativo'}</td><td><button className="secondary" onClick={()=>setEditor(s)}>{admin?'Editar':'Consultar'}</button></td></tr>)}
+      {loading&&items.length>0&&<p role="status">A atualizar — os dados apresentados correspondem à consulta anterior.</p>}
+      {loading&&!items.length ? <p role="status">A carregar fornecedores…</p> : !error && <div className="supplier-table"><table><thead><tr><th>Código</th><th>Designação</th><th>Categoria</th><th>NIF</th><th>Transportador</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
+        {items.filter(s=>`${s.code} ${s.data.shortName} ${s.data.legalName} ${s.data.vatNumber}`.toLocaleLowerCase('pt').includes(query.toLocaleLowerCase('pt'))).map(s=><tr key={s.id}><td>{s.code}</td><td>{s.data.shortName}</td><td>{categories.find(c=>c.id===s.data.categoryId)?.designation ?? 'Indisponível'}</td><td>{s.data.vatNumber || '—'}</td><td>{s.data.carrier?'Sim':'Não'}</td><td>{s.data.active?'Ativo':'Inativo'}</td><td><button className="secondary" onClick={()=>setEditor(s)}>Consultar</button></td></tr>)}
       </tbody></table>{items.length===0 && <p>Ainda não existem fornecedores.</p>}</div>}
     </section>}
     {manageCategories && <Categories auth={auth} categories={categories} onUpdated={async()=>setCategories(await request<Category[]>(auth,'/suppliers/categories'))} onClose={()=>setManageCategories(false)}/>}
@@ -62,6 +72,11 @@ export function SuppliersPage({auth}: {auth: AuthSession}) {
 function SupplierEditor({auth,supplier,categories,admin,onCategories,onClose,onSaved}: {auth:AuthSession;supplier:Supplier|null;categories:Category[];admin:boolean;onCategories:()=>void;onClose:()=>void;onSaved:()=>void}) {
   const [form,setForm]=useState<Data>(()=>supplier?structuredClone({...supplier.data,version:supplier.version}):empty())
   const [saving,setSaving]=useState(false),[error,setError]=useState(''),[validating,setValidating]=useState(false),[vatMessage,setVatMessage]=useState('')
+  const [tab,setTab]=useState<'general'|'addresses'|'certificates'|'ledger'|'documents'|'history'>('general')
+  const [certificateRevision,setCertificateRevision]=useState(0),[expiredCount,setExpiredCount]=useState<number|null>(null)
+  const [ledgerRevision,setLedgerRevision]=useState(0),[outstanding,setOutstanding]=useState<number|null>(null)
+  useEffect(()=>{if(!supplier){setOutstanding(null);return}const c=new AbortController();void auth.fetch(`${apiUrl}/suppliers/${supplier.id}/ledger`,{signal:c.signal}).then(async r=>{if(!r.ok)throw new Error();return r.json() as Promise<Ledger>}).then(data=>{if(!c.signal.aborted)setOutstanding(Number(data.outstanding))}).catch(()=>{if(!c.signal.aborted)setOutstanding(null)});return()=>c.abort()},[auth,supplier,ledgerRevision])
+  useEffect(()=>{if(!supplier){setExpiredCount(null);return}const c=new AbortController();void auth.fetch(`${apiUrl}/suppliers/${supplier.id}/certificates`,{signal:c.signal}).then(async r=>{if(!r.ok)throw new Error();return r.json() as Promise<Certificate[]>}).then(rows=>{if(!c.signal.aborted)setExpiredCount(rows.filter(row=>certificateStatus(row)==='Expirado').length)}).catch(()=>{if(!c.signal.aborted)setExpiredCount(null)});return()=>c.abort()},[auth,supplier,certificateRevision])
   const revision=useRef(0)
   useEffect(()=>()=>{revision.current++},[])
   function update<K extends keyof Data>(key:K,value:Data[K]) { revision.current++;setForm(old=>({...old,[key]:value})) }
@@ -92,8 +107,13 @@ function SupplierEditor({auth,supplier,categories,admin,onCategories,onClose,onS
     try {await request(auth,`/suppliers${supplier?`/${supplier.id}`:''}`,json(supplier?'PUT':'POST',form));onSaved()}
     catch(e) {setError((e as Error).message)} finally {setSaving(false)}
   }
-  return <div className="supplier-layout"><aside className="panel"><strong>Dados gerais</strong>{['Conta corrente','Moradas e filiais','Certificados e validades','Documentação'].map(label=><div key={label} className="supplier-pending">{label}<small>Por implementar</small></div>)}</aside>
-    <form className="panel supplier-form" onSubmit={save}><h2>{supplier?`${admin?'Editar':'Consultar'} fornecedor ${supplier.code}`:'Novo fornecedor'}</h2>
+  return <div className="supplier-layout"><header className="panel supplier-summary" aria-label="Resumo do fornecedor"><div className="supplier-summary-identity"><strong className="supplier-summary-name">{supplier?.data.shortName || 'Novo fornecedor'}</strong><div className="supplier-summary-details"><span>Categoria: <strong>{supplier ? categories.find(category=>category.id===supplier.data.categoryId)?.designation || 'Indisponível' : '—'}</strong></span><span>Fornecedor desde: <strong>{supplier ? new Date(supplier.createdAt).toLocaleDateString('pt-PT') : '—'}</strong></span></div></div><div className="supplier-summary-indicators"><div><span>Docs. expirados</span><strong>{expiredCount===null?'Indisponível':`${expiredCount} certificados`}</strong></div><div><span>A pagar</span><strong>{outstanding===null?'Indisponível':new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(outstanding)}</strong></div></div></header><aside className="panel"><button type="button" className="supplier-tab" aria-current={tab==='general'?'page':undefined} onClick={()=>setTab('general')}>Dados gerais</button><button type="button" className="supplier-tab" disabled={!supplier} aria-current={tab==='ledger'?'page':undefined} onClick={()=>setTab('ledger')}>Conta corrente</button><button type="button" className="supplier-tab" disabled={!supplier} aria-current={tab==='addresses'?'page':undefined} onClick={()=>setTab('addresses')}>Moradas e filiais</button><button type="button" className="supplier-tab" disabled={!supplier} aria-current={tab==='certificates'?'page':undefined} onClick={()=>setTab('certificates')}>Certificados e validades</button><button type="button" className="supplier-tab" disabled={!supplier} aria-current={tab==='documents'?'page':undefined} onClick={()=>setTab('documents')}>Documentação</button>{admin&&supplier&&<button type="button" className="supplier-tab" aria-current={tab==='history'?'page':undefined} onClick={()=>setTab('history')}>Histórico de edições</button>}{!supplier&&<small>Guarde primeiro o fornecedor.</small>}</aside>
+    {tab==='addresses'&&supplier&&<SupplierAddresses auth={auth} supplierId={supplier.id} admin={admin} onBack={()=>setTab('general')}/>}
+    {tab==='ledger'&&supplier&&<SupplierLedger auth={auth} supplierId={supplier.id} onChanged={()=>setLedgerRevision(v=>v+1)}/>}
+    {tab==='documents'&&supplier&&<SupplierDocuments auth={auth} supplierId={supplier.id} admin={admin}/>}
+    {tab==='history'&&supplier&&admin&&<section className="panel supplier-form"><EntityHistory auth={auth} path={`/suppliers/${supplier.id}/history`}/></section>}
+    {tab==='certificates'&&supplier&&<SupplierCertificates auth={auth} supplierId={supplier.id} admin={admin} onChanged={()=>setCertificateRevision(v=>v+1)}/>}
+    <form className="panel supplier-form" style={{display:tab==='general'?'block':'none'}} onSubmit={save}>{!supplier&&<h2>Novo fornecedor</h2>}
       <fieldset disabled={!admin || saving}>
         <div className="supplier-grid supplier-top"><label>Código<input readOnly value={supplier?.code??'Automático'}/></label>{text('shortName','Designação curta',100,true)}
           <div><div className="supplier-category-heading"><label htmlFor="supplier-category">Categoria *</label>{admin && <button className="supplier-link" type="button" onClick={onCategories}>Gerir categorias</button>}</div><select id="supplier-category" required value={form.categoryId} onChange={e=>update('categoryId',e.target.value)}><option value="">Selecionar…</option>{categories.map(c=><option key={c.id} value={c.id} disabled={!c.active && c.id!==supplier?.data.categoryId}>{c.designation}{c.active?'':' (inativa)'}</option>)}</select></div>
@@ -117,7 +137,7 @@ function SupplierEditor({auth,supplier,categories,admin,onCategories,onClose,onS
       {error && <p role="alert">{error}</p>}
       {supplier && <small>Criado por {supplier.createdBy} em {new Date(supplier.createdAt).toLocaleString('pt-PT')}. Alterado por {supplier.updatedBy} em {new Date(supplier.updatedAt).toLocaleString('pt-PT')}.</small>}
       <p className="supplier-pending">Integração com programa de faturação ainda não disponível. Guardar regista apenas o fornecedor nesta plataforma.</p>
-      <div className="supplier-actions"><button type="button" className="secondary" disabled={saving} onClick={onClose}>Voltar</button>{admin && <button disabled={saving || validating} type="submit">{saving?'A guardar…':'Guardar fornecedor'}</button>}</div>
+      <div className="supplier-actions"><button type="button" className="secondary" disabled={saving} onClick={onClose}>Voltar</button>{admin && <button disabled={saving || validating} type="submit">{saving?'A gravar…':'Gravar'}</button>}</div>
     </form></div>
 }
 
@@ -145,7 +165,7 @@ function Categories({auth,categories,onUpdated,onClose}: {auth:AuthSession;categ
       <label>Designação *<input required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
       <label>Cor<input type="color" value={color} onChange={e=>setColor(e.target.value)}/></label>
       <label className="supplier-checks"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/>Ativa</label>
-      <div className="supplier-category-form-actions"><button>{saving?'A guardar…':editing?'Guardar categoria':'Adicionar categoria'}</button>{editing && <button type="button" className="secondary" onClick={reset}>Cancelar edição</button>}</div>
+      <div className="supplier-category-form-actions"><button data-ui-action={editing ? undefined : 'create'}>{saving?'A guardar…':editing?'Guardar categoria':'Adicionar categoria'}</button>{editing && <button type="button" className="secondary" onClick={reset}>Cancelar edição</button>}</div>
     </fieldset></form>
     {error && <p role="alert">{error}</p>}
     <label className="supplier-category-search">Pesquisar categorias<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>

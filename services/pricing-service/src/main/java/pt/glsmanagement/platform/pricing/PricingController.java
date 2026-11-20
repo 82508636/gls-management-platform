@@ -16,6 +16,10 @@ class PricingController {
     PricingController(PricingService service) { this.service = service; }
 
     @GetMapping("/plans") List<PlanSummary> list() { return service.list(); }
+    @GetMapping("/shipment-options") List<ShipmentPlanOption> shipmentOptions(
+            @RequestParam(value="shipmentDate",required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
+        return date == null ? service.shipmentOptions() : service.shipmentOptions(date);
+    }
     @GetMapping("/plans/{id}") PlanDetail detail(@PathVariable("id") UUID id) { return service.detail(id); }
     @PostMapping("/plans") @ResponseStatus(HttpStatus.CREATED)
     PlanDetail create(@Valid @RequestBody PlanRequest request, @AuthenticationPrincipal Jwt jwt) { return service.create(request, actor(jwt)); }
@@ -41,7 +45,7 @@ class PricingController {
         return service.setStatus(id, request, actor(jwt));
     }
     @PostMapping("/simulations") SimulationResponse simulate(@Valid @RequestBody SimulationRequest request) {
-        return service.simulate(request);
+        throw PricingException.calculationInvalid("Use a cotação do cliente com destino e data do envio. A simulação antiga não suporta as taxas em vigor.");
     }
 
     private static String actor(Jwt jwt) {

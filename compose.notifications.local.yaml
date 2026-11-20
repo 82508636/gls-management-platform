@@ -1,0 +1,55 @@
+# Ambiente de desenvolvimento: a caixa Mailpit captura mensagens e nunca as
+# encaminha para destinatários reais. Não utilizar esta configuração em produção.
+services:
+  notification-rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${NOTIFICATIONS_RABBIT_USER:-ltft-local}
+      RABBITMQ_DEFAULT_PASS: ${NOTIFICATIONS_RABBIT_PASSWORD:-ltft-local-only}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - notification-rabbitmq-local-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+  notification-mailpit:
+    image: axllent/mailpit:v1.22
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - notification-mailpit-data:/data
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+
+  # Este ficheiro é um override e deve ser combinado com compose.yaml e compose.dev.yaml.
+  shipment-service:
+    environment:
+      LTFT_NOTIFICATIONS_ENABLED: "true"
+      SPRING_RABBITMQ_HOST: notification-rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${NOTIFICATIONS_RABBIT_USER:-ltft-local}
+      SPRING_RABBITMQ_PASSWORD: ${NOTIFICATIONS_RABBIT_PASSWORD:-ltft-local-only}
+      SPRING_MAIL_HOST: notification-mailpit
+      SPRING_MAIL_PORT: 1025
+      LTFT_NOTIFICATION_FROM: ${LTFT_NOTIFICATION_FROM:-notificacoes@ltft.local}
+    depends_on:
+      notification-rabbitmq:
+        condition: service_healthy
+      notification-mailpit:
+        condition: service_healthy
+
+volumes:
+  notification-rabbitmq-local-data:
+  notification-mailpit-data:

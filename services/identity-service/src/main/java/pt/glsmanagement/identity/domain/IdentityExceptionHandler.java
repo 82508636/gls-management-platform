@@ -12,6 +12,11 @@ import java.time.ZoneOffset;
 
 @RestControllerAdvice(assignableTypes = IdentityAdminController.class)
 class IdentityExceptionHandler {
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ErrorResponse duplicateAccount() {
+        return error(HttpStatus.CONFLICT, "O colaborador já tem uma conta associada.");
+    }
     @ExceptionHandler({IdentityOperationException.class, RestClientResponseException.class})
     @ResponseStatus(HttpStatus.BAD_GATEWAY)
     ErrorResponse providerFailure() {

@@ -8,7 +8,7 @@ import java.util.*;
 
 public final class SupplierDtos {
     private SupplierDtos() {}
-    public enum Agency { LTFT01, LTFT02 }
+    public enum Agency { LTFT }
     public enum VatRegime { NORMAL, EXEMPT, REVERSE_CHARGE }
     public enum Payment { IMMEDIATE, DAYS_15, DAYS_30, DAYS_60, DAYS_90 }
     public record Address(@NotBlank @Pattern(regexp="[A-Z]{2}") String country,
@@ -26,7 +26,7 @@ public final class SupplierDtos {
             @Size(max=30) String phone, @Size(max=30) String mobile,
             @NotNull @Valid Address shippingAddress, @NotNull Payment payment,
             @Size(max=42) String iban, @Size(max=11) String swift,
-            @NotNull @Size(min=1,max=2) Set<@NotNull Agency> authorizedAgencies,
+            @NotNull @Size(min=1,max=1) Set<@NotNull Agency> authorizedAgencies,
             @NotBlank @Pattern(regexp="pt-PT|en|es|fr") String language,
             @Size(max=4000) String notes, @PositiveOrZero Long version) {}
     public record Response(UUID id, long code, Request data, long version,

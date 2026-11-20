@@ -60,6 +60,7 @@
     <module>services/identity-service</module>
     <module>services/workforce-service</module>
     <module>services/catalog-service</module>
+    <module>services/supplier-service</module>
     <module>services/pricing-service</module>
     <module>services/shipment-service</module>
   </modules>

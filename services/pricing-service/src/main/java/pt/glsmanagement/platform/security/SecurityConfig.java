@@ -50,8 +50,19 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/internal/v1/pricing/quotes")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/pricing/quotes", "/internal/v1/pricing/service-quotes", "/internal/v1/pricing-service/pricing/quotes", "/internal/v1/pricing-service/pricing/service-quotes")
                                 .hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
+                        .requestMatchers(HttpMethod.GET, "/api/pricing/plans/*/history").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.HEAD, "/api/pricing/plans/*/history").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/pricing/customers/*/price-history").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.HEAD, "/api/pricing/customers/*/price-history").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/pricing/customers/**").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK", "ACCOUNTING")
+                        .requestMatchers(HttpMethod.GET, "/api/pricing/additional-fees", "/api/pricing/additional-fees/**", "/api/additional-fees", "/api/additional-fees/**").hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
+                        .requestMatchers(HttpMethod.HEAD, "/api/pricing/additional-fees", "/api/pricing/additional-fees/**", "/api/additional-fees", "/api/additional-fees/**").hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
+                        .requestMatchers("/api/additional-fees", "/api/additional-fees/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/pricing/customers/*/quote").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
+                        .requestMatchers(HttpMethod.GET, "/api/pricing/shipment-options").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK", "ACCOUNTING")
+                        .requestMatchers(HttpMethod.POST, "/api/pricing/plans/*/routes").denyAll()
                         .requestMatchers(HttpMethod.GET, "/api/pricing/**").hasAnyRole("ADMIN", "ACCOUNTING")
                         .requestMatchers(HttpMethod.HEAD, "/api/pricing/**").hasAnyRole("ADMIN", "ACCOUNTING")
                         .requestMatchers(HttpMethod.POST, "/api/pricing/simulations")
@@ -77,7 +88,8 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim).filter(value -> !value.isEmpty()).toList());
         configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "Idempotency-Status"));
+        configuration.setExposedHeaders(List.of("X-Operation-State", "Retry-After", "Location"));
         configuration.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

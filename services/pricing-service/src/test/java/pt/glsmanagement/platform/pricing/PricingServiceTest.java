@@ -37,6 +37,45 @@ class PricingServiceTest {
     }
 
     @Test
+    void savedPlanNeedsNoActivationAndValidityIsInclusive() {
+        var day = LocalDate.of(2026, 10, 9);
+        var saved = PricingPlan.create("AUTO", "Auto", 1, day, day,
+                "EUR", BigDecimal.ZERO, BigDecimal.ZERO, "admin");
+        assertThat(saved.status()).isEqualTo(PricingPlan.Status.ACTIVE);
+        assertThat(saved.availableOn(day)).isTrue();
+        assertThat(saved.availableOn(day.minusDays(1))).isFalse();
+        assertThat(saved.availableOn(day.plusDays(1))).isFalse();
+        saved.archive("admin");
+        assertThat(saved.availableOn(day)).isFalse();
+    }
+
+    @Test
+    void futureExpiredAndArchivedPlansCannotProduceShipmentQuotes() {
+        var today = LocalDate.now(java.time.ZoneId.of("Europe/Lisbon"));
+        var request = new PricingQuoteRequest(plan.id(), "ROTA_PT_24H", BigDecimal.ONE, 1, null, null, null);
+        plan.update("Future", today.plusDays(1), null, "EUR", BigDecimal.ZERO, BigDecimal.ZERO, "admin");
+        assertThatThrownBy(() -> service.quote(request)).isInstanceOf(PricingException.class);
+        plan.update("Expired", today.minusDays(2), today.minusDays(1), "EUR", BigDecimal.ZERO, BigDecimal.ZERO, "admin");
+        assertThatThrownBy(() -> service.quote(request)).isInstanceOf(PricingException.class);
+        plan.update("Valid", today, today, "EUR", BigDecimal.ZERO, BigDecimal.ZERO, "admin");
+        assertThat(service.quote(request).basePrice()).isEqualByComparingTo("4.10");
+        plan.archive("admin");
+        assertThatThrownBy(() -> service.quote(request)).isInstanceOf(PricingException.class);
+    }
+
+    @Test
+    void shipmentOptionsUseTheRequestedDateWithoutActivation() {
+        var day = LocalDate.of(2026, 10, 9);
+        plan.update("Valid", day, day, "EUR", BigDecimal.ZERO, BigDecimal.ZERO, "admin");
+        when(plans.findAllByOrderByUpdatedAtDesc()).thenReturn(List.of(plan));
+        assertThat(service.shipmentOptions(day)).hasSize(1);
+        assertThat(service.shipmentOptions(day.minusDays(1))).isEmpty();
+        assertThat(service.shipmentOptions(day.plusDays(1))).isEmpty();
+        plan.archive("admin");
+        assertThat(service.shipmentOptions(day)).isEmpty();
+    }
+
+    @Test
     void calculatesBracketFuelVatAndTotal() {
         var result = service.simulate(new SimulationRequest(plan.id(), "rota_pt_24h", new BigDecimal("4"), 1,
                 null, null, null));
@@ -120,10 +159,14 @@ class PricingServiceTest {
     }
 
     @Test
-    void activationLocksThePlanAndItsRoutesForEditing() {
+    void savedPlansStayEditableButArchivedPlansAreLocked() {
         var activated = service.setStatus(plan.id(), new StatusRequest(PricingPlan.Status.ACTIVE), "admin");
 
         assertThat(activated.status()).isEqualTo(PricingPlan.Status.ACTIVE);
+        assertThatCode(() -> route.update("ROTA_PT_24H", "Alterado", "PT", "14h", new BigDecimal("167"),
+                new BigDecimal("40"), new BigDecimal("300"), BigDecimal.ONE, new BigDecimal("0.32"), true, 2))
+                .doesNotThrowAnyException();
+        plan.archive("admin");
         assertThatThrownBy(() -> route.update("ROTA_PT_24H", "Alterado", "PT", "14h", new BigDecimal("167"),
                 new BigDecimal("40"), new BigDecimal("300"), BigDecimal.ONE, new BigDecimal("0.32"),
                 true, 2))

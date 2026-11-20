@@ -1,0 +1,13 @@
+.pickup-tasks { padding: 12px; }
+.pickup-tasks-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+.pickup-tasks-toolbar label { display:flex; gap:8px; align-items:center; }
+.pickup-tasks-toolbar input[type="search"] { width:300px; max-width:100%; }
+.pickup-task-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-right:auto; }
+.pickup-task-tabs .active { border-bottom:3px solid #ef8c22; }
+.pickup-task-table { overflow:auto; max-height:60vh; }
+.pickup-task-table table { width:100%; border-collapse:collapse; }
+.pickup-task-table th,.pickup-task-table td { text-align:left; padding:8px; border-bottom:1px solid #e1e6eb; vertical-align:top; }
+.pickup-task-table th { background:#eef1f4; white-space:nowrap; }
+.pickup-task-edit { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 0; }
+.pickup-task-edit h3 { width:100%; margin:0; }
+.pickup-task-edit label { display:flex; gap:8px; align-items:center; }

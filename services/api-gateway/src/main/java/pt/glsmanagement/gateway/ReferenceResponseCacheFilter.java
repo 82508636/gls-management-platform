@@ -98,6 +98,7 @@ final class ReferenceResponseCacheFilter implements GlobalFilter, Ordered {
     }
 
     private static boolean isReferencePath(String path) {
+        if (path.equals("/api/reference-data/drivers") || path.startsWith("/api/reference-data/drivers/")) return false;
         return CACHEABLE_PREFIXES.stream().anyMatch(prefix ->
                 path.equals(prefix) || path.startsWith(prefix.endsWith("/") ? prefix : prefix + "/"));
     }

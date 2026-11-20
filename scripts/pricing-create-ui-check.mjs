@@ -1,0 +1,50 @@
+import {createRequire} from 'node:module'
+import assert from 'node:assert/strict'
+const {chromium}=createRequire(new URL('../work/e2e-runtime/package.json',import.meta.url))('playwright')
+const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true})
+try{
+ const page=await browser.newPage()
+ await page.route('http://127.0.0.1:5173/pricing-test',route=>route.fulfill({contentType:'text/html',body:`<div id="root"></div><script type="module">
+ import RefreshRuntime from '/@react-refresh';RefreshRuntime.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;
+ const {default:React}=await import('/node_modules/.vite/deps/react.js');const {default:DOM}=await import('/node_modules/.vite/deps/react-dom_client.js');const {PricingPlansPage}=await import('/src/PricingPages.tsx');
+ window.saved=null;window.posts=0;window.fail=false;
+ const auth={roles:['ADMIN'],fetch:async(url,init)=>{if(init?.method==='PUT'){window.grid=JSON.parse(init.body);return new Response(JSON.stringify({revision:1,groupId:'national',grid:window.grid}))}if(init?.method==='POST'){window.posts++;if(window.fail)return new Response('{}',{status:409});window.saved={...JSON.parse(init.body),id:'test-plan',status:'DRAFT',routes:[],routeCount:0};return new Response(JSON.stringify(window.saved),{status:201})}if(String(url).endsWith('/service-prices'))return new Response('[]');if(String(url).endsWith('/operational-services'))return new Response(JSON.stringify([{id:'service-1',code:'PT24',designation:'Portugal 24 horas',active:true,groupId:'national',groupDesignation:'Serviço Nacional'}]));return new Response(JSON.stringify(String(url).endsWith('/test-plan')?window.saved:window.saved?[window.saved]:[]))}};
+ DOM.createRoot(document.getElementById('root')).render(React.createElement(PricingPlansPage,{auth}));</script>`}))
+ await page.goto('http://127.0.0.1:5173/pricing-test')
+ await page.getByRole('button',{name:'+ Nova tabela',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'Nova tabela de preços'})
+ await dialog.getByLabel('Código *',{exact:true}).fill('TEST')
+ await dialog.getByLabel('Designação *',{exact:true}).fill('Tabela teste')
+ await dialog.getByLabel('Válida desde *').fill('2026-10-06')
+ await dialog.getByLabel('Válida até').fill('2026-10-05')
+ await dialog.getByLabel('IVA (%) *').fill('23')
+ await dialog.getByRole('button',{name:'Criar tabela',exact:true}).click()
+ assert.match(await dialog.getByRole('alert').innerText(),/data final/)
+ assert.equal(await page.evaluate(()=>window.posts),0)
+ await dialog.getByLabel('Válida até').fill('')
+ await page.evaluate(()=>window.fail=true)
+ await dialog.getByRole('button',{name:'Criar tabela',exact:true}).click()
+ await page.getByText('Já existe uma tabela com este código e versão.').waitFor()
+ await page.evaluate(()=>window.fail=false)
+ await dialog.getByRole('button',{name:'Criar tabela',exact:true}).click()
+ await dialog.waitFor({state:'detached'})
+ assert.equal((await page.evaluate(()=>window.saved)).validTo,null)
+ assert.equal(await page.getByRole('button',{name:'+ Adicionar rota',exact:true}).count(),0)
+ const group=page.locator('.service-price-heading')
+ assert.equal(await group.getAttribute('aria-expanded'),'false')
+ await group.click()
+ assert.equal(await group.getAttribute('aria-expanded'),'true')
+ await page.getByRole('button',{name:'Ocultar tudo',exact:true}).click()
+ assert.equal(await group.getAttribute('aria-expanded'),'false')
+ await page.getByRole('button',{name:'Mostrar tudo',exact:true}).click()
+ await page.getByLabel('Peso máximo 1',{exact:true}).fill('2')
+ await page.getByLabel('Portugal 24 horas preço 1',{exact:true}).fill('4.37')
+ await page.getByRole('button',{name:'+ Adicionar linha',exact:true}).click()
+ await page.getByLabel('Peso máximo 2',{exact:true}).fill('5')
+ await page.getByRole('button',{name:'Gravar tabela',exact:true}).click()
+ await page.getByText('Preços guardados.',{exact:true}).waitFor()
+ const grid=await page.evaluate(()=>window.grid)
+ assert.equal(grid.rows[0].prices['service-1'],4.37)
+ assert.equal(grid.rows[1].prices['service-1'],null)
+ console.log('PASS: services loaded and prefilled; date validation, duplicate error, creation payload, selection of new draft; mocked API, no real data written')
+}finally{await browser.close()}

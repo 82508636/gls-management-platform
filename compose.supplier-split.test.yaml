@@ -1,0 +1,45 @@
+# Isolated test-only overlay. Never combine with compose.dev.yaml.
+services:
+  supplier-postgres:
+    image: postgres:16-alpine
+    cpus: "${TEST_POSTGRES_CPUS:-0.30}"
+    mem_limit: "${TEST_POSTGRES_MEMORY:-128m}"
+    command: ["postgres", "-c", "shared_buffers=24MB", "-c", "max_connections=30", "-c", "work_mem=2MB"]
+    environment:
+      POSTGRES_DB: supplier
+      POSTGRES_USER: supplier
+      POSTGRES_PASSWORD: isolated-supplier-test
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supplier -d supplier"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  supplier-service:
+    build:
+      context: .
+      dockerfile: services/supplier-service/Dockerfile
+    cpus: "${TEST_SERVICE_CPUS:-0.75}"
+    mem_limit: "${TEST_SERVICE_MEMORY:-384m}"
+    environment:
+      JAVA_TOOL_OPTIONS: "${TEST_JAVA_TOOL_OPTIONS:--Xms48m -Xmx176m -Xss512k -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
+      SUPPLIER_DATABASE_URL: jdbc:postgresql://supplier-postgres:5432/supplier
+      SUPPLIER_DATABASE_USERNAME: supplier
+      SUPPLIER_DATABASE_PASSWORD: isolated-supplier-test
+      OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
+      OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
+      IDENTITY_SERVICE_URL: http://identity-service:8084
+      SUPPLIER_SERVICE_PORT: 8088
+    depends_on:
+      supplier-postgres:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8088; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s

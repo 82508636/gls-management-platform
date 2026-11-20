@@ -15,8 +15,18 @@ public record ShipmentResponse(
         BigDecimal actualWeightKg, BigDecimal volumetricWeightKg, BigDecimal chargeableWeightKg,
         BigDecimal basePrice, BigDecimal fuelSurcharge, BigDecimal subtotal, BigDecimal vat, BigDecimal total,
         String currency, ShipmentStatus shipmentStatus, PaymentStatus paymentStatus,
-        OffsetDateTime paidAt, OffsetDateTime createdAt, String createdBy
+        OffsetDateTime paidAt, OffsetDateTime createdAt, String createdBy,
+        com.fasterxml.jackson.databind.JsonNode priceBreakdown,
+        com.fasterxml.jackson.databind.JsonNode formDetails,
+        long revision, ShipmentRequest editRequest, boolean editable
 ) {
+    // Temporary business rule: costs are explicitly fixed at zero, not inferred from missing expenses.
+    @com.fasterxml.jackson.annotation.JsonProperty("totalCosts")
+    public BigDecimal totalCosts() { return new BigDecimal("0.00"); }
+    @com.fasterxml.jackson.annotation.JsonProperty("gain")
+    public BigDecimal gain() { return basePrice == null ? null : basePrice.subtract(totalCosts()); }
+    @com.fasterxml.jackson.annotation.JsonProperty("costsStatus")
+    public String costsStatus() { return "TEMPORARY_ZERO"; }
     static ShipmentResponse from(Shipment shipment) {
         return new ShipmentResponse(shipment.id(), shipment.shipmentNumber(), shipment.externalReference(),
                 shipment.customerId(), shipment.customerCode(), shipment.customerName(), shipment.recipientId(),
@@ -27,6 +37,7 @@ public record ShipmentResponse(
                 shipment.parcelCount(), shipment.actualWeightKg(), shipment.volumetricWeightKg(),
                 shipment.chargeableWeightKg(), shipment.basePrice(), shipment.fuelSurcharge(), shipment.subtotal(),
                 shipment.vat(), shipment.total(), shipment.currency(), shipment.shipmentStatus(),
-                shipment.paymentStatus(), shipment.paidAt(), shipment.createdAt(), shipment.createdBy());
+                shipment.paymentStatus(), shipment.paidAt(), shipment.createdAt(), shipment.createdBy(),shipment.priceBreakdown(),shipment.formDetails(),
+                shipment.revision(),shipment.editRequest(),shipment.editable());
     }
 }

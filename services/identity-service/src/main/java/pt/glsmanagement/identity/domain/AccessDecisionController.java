@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/internal/v1/access-decisions")
+@RequestMapping({"/internal/v1/access-decisions", "/internal/v1/identity-service/access-decisions"})
 class AccessDecisionController {
     private final IdentityAccessControl accessControl;
     AccessDecisionController(IdentityAccessControl accessControl) { this.accessControl = accessControl; }

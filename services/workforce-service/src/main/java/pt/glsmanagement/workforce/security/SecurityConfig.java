@@ -50,6 +50,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers("/api/collaborators", "/api/collaborators/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/workforce-service/collaborators/*").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/workforce-service/reference-data/drivers", "/api/workforce-service/reference-data/drivers/*").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
+                        .requestMatchers(HttpMethod.GET, "/api/reference-data/drivers", "/api/reference-data/drivers/*").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .requestMatchers(HttpMethod.GET, "/api/reference-data/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.HEAD, "/api/reference-data/**").hasRole("ADMIN")
                         .requestMatchers("/api/reference-data/**").hasRole("ADMIN")
@@ -73,7 +77,8 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim).filter(value -> !value.isEmpty()).toList());
         configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "Idempotency-Status"));
+        configuration.setExposedHeaders(List.of("X-Operation-State", "Retry-After", "Location"));
         configuration.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

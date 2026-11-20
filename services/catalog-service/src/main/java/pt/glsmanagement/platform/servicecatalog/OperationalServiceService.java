@@ -12,7 +12,7 @@ import static pt.glsmanagement.platform.servicecatalog.OperationalServiceDtos.*;
 
 @Service
 class OperationalServiceService {
-    private static final Set<String> AGENCIES = Set.of("LTFT01", "LTFT02");
+    private static final Set<String> AGENCIES = Set.of("LTFT");
     private final OperationalServiceRepository repository;
     private final ServiceGroupService groups;
     private final BillingZoneLookup billingZones;
@@ -35,6 +35,17 @@ class OperationalServiceService {
 
     @Transactional(readOnly = true)
     Response detail(UUID id) { return Response.from(find(id)); }
+    @Transactional(readOnly = true)
+    List<Summary> eligible(String country,String postalCode,UUID customerId){
+        var zoneIds=billingZones.matching(country,postalCode);
+        if(zoneIds.isEmpty())return List.of();
+        return repository.findAllByActiveOrderByDesignation(true).stream()
+            .filter(s->s.group().active())
+            .filter(s->s.exclusiveCustomerIds().isEmpty()||(customerId!=null&&s.exclusiveCustomerIds().contains(customerId)))
+            .filter(s->!s.blockedAgencies().contains("LTFT"))
+            .filter(s->s.zones().stream().anyMatch(z->zoneIds.contains(z.billingZoneId())))
+            .map(Summary::from).toList();
+    }
 
     @Transactional
     Response create(Request request, String actor) {
@@ -124,7 +135,7 @@ class OperationalServiceService {
                 i.transportType(), i.active());
         var p = request.pricing();
         var pricing = new PricingRequest(p.priceCalculationRule(), p.salesCalculationRule(), nullableCode(p.forcedCarrier()),
-                p.vatMode(), p.pricePerVolume(), p.pricePerCubicMeter(), p.pricePerDimensions(), p.priceByBracket());
+                p.vatMode(), p.pricePerVolume(), p.pricePerCubicMeter(), p.pricePerDimensions(), p.priceByBracket(), p.volumetricDivisor(), p.weightRoundingStepKg());
         var d = request.definitions();
         var definitions = new DefinitionsRequest(d.requiresEmail(), d.autoSubmitWebservice(), d.requiresKilometres(),
                 d.forceReturn(), d.noPickup(), d.requiresDimensions(), d.insuredValue(), nullableText(d.mapIdentifier()));
@@ -147,4 +158,3 @@ class OperationalServiceService {
     private static String nullableText(String value) { return value == null || value.isBlank() ? null : text(value); }
     private static String nullableCode(String value) { return value == null || value.isBlank() ? null : code(value); }
 }
-

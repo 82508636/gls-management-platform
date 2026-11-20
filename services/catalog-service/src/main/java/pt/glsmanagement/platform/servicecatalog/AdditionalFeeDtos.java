@@ -30,7 +30,11 @@ public final class AdditionalFeeDtos {
             @DecimalMin("0") @Digits(integer=10, fraction=4) BigDecimal basePrice,
             @DecimalMin("0") @Digits(integer=10, fraction=4) BigDecimal minPrice,
             @DecimalMin("0") @Digits(integer=10, fraction=4) BigDecimal maxPrice,
-            @NotNull Vat vat) {}
+            @NotNull Vat vat, UUID supplierId) {
+        public PriceRule(UUID serviceId,Supplier supplier,UUID billingZoneId,BigDecimal price,Unit priceUnit,
+                Calculation calculation,BigDecimal every,BigDecimal discount,Unit discountUnit,BigDecimal basePrice,
+                BigDecimal minPrice,BigDecimal maxPrice,Vat vat){this(serviceId,supplier,billingZoneId,price,priceUnit,calculation,every,discount,discountUnit,basePrice,minPrice,maxPrice,vat,null);}
+    }
     public record Condition(@NotNull Field field, @NotNull Operator operator,
             @NotBlank @Size(max=120) String value) {}
     public record QuickMenu(@NotNull QuickContext context, boolean enabled,

@@ -108,7 +108,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 Wait-Http "API Gateway" "http://127.0.0.1:8090/readyz"
 
-if (-not (Test-Http "http://127.0.0.1:5173")) {
+if (-not (Test-Http "http://localhost:5173")) {
     $frontendDirectory = Join-Path $repositoryRoot "frontend"
     $npm = (Get-Command npm.cmd -ErrorAction Stop).Source
     if (-not (Test-Path -LiteralPath (Join-Path $frontendDirectory "node_modules"))) {
@@ -133,7 +133,7 @@ if (-not (Test-Http "http://127.0.0.1:5173")) {
         -RedirectStandardError (Join-Path $runtimeDirectory "frontend.err.log")
     Set-Content -LiteralPath (Join-Path $runtimeDirectory "frontend.pid") -Value $frontendProcess.Id
 }
-Wait-Http "Frontend" "http://127.0.0.1:5173"
+Wait-Http "Frontend" "http://localhost:5173"
 
 Write-Host "" 
 Write-Host "LTFT Comand Center está operacional." -ForegroundColor Green

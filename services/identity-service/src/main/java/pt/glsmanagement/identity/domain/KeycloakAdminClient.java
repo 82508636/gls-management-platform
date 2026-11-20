@@ -56,12 +56,17 @@ class KeycloakAdminClient {
     }
 
     List<IdentityUserResponse> listUsers() {
-        var users = http.get().uri("/admin/realms/{realm}/users?first=0&max=50&briefRepresentation=true", realm)
+        var result = new java.util.ArrayList<IdentityUserResponse>();
+        for(int first=0; ; first+=50) {
+        var users = http.get().uri("/admin/realms/{realm}/users?first={first}&max=50&briefRepresentation=true", realm, first)
                 .headers(headers -> headers.setBearerAuth(token())).retrieve()
                 .body(new ParameterizedTypeReference<List<UserRepresentation>>() {});
-        if (users == null) return List.of();
-        return users.stream().filter(user -> user.serviceAccountClientId() == null)
-                .map(user -> response(user, platformRoles(user.id()))).toList();
+        if (users == null || users.isEmpty()) break;
+        result.addAll(users.stream().filter(user -> user.serviceAccountClientId() == null)
+                .map(user -> response(user, platformRoles(user.id()))).toList());
+        if(users.size()<50) break;
+        }
+        return result;
     }
 
     IdentityUserResponse create(JoinerRequest request) {
@@ -76,7 +81,7 @@ class KeycloakAdminClient {
         if (location == null) throw new IdentityOperationException("Keycloak did not return the user identifier");
         var userId = location.getPath().substring(location.getPath().lastIndexOf('/') + 1);
         try {
-            resetPassword(userId, request.temporaryPassword());
+            resetPassword(userId, request.temporaryPassword(), request.passwordIsTemporary());
             replacePlatformRoles(userId, request.role());
             return get(userId);
         } catch (RuntimeException failure) {
@@ -131,10 +136,10 @@ class KeycloakAdminClient {
         return user;
     }
 
-    private void resetPassword(String userId, String temporaryPassword) {
+    private void resetPassword(String userId, String temporaryPassword, boolean temporary) {
         http.put().uri("/admin/realms/{realm}/users/{id}/reset-password", realm, userId)
                 .headers(headers -> headers.setBearerAuth(token())).contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("type", "password", "value", temporaryPassword, "temporary", true))
+                .body(Map.of("type", "password", "value", temporaryPassword, "temporary", temporary))
                 .retrieve().toBodilessEntity();
     }
 
@@ -172,6 +177,12 @@ class KeycloakAdminClient {
                 .headers(headers -> headers.setBearerAuth(token())).retrieve()
                 .body(new ParameterizedTypeReference<List<RoleRepresentation>>() {});
         return roles == null ? List.of() : roles;
+    }
+
+    void verifyTokenValidation(org.springframework.security.oauth2.jwt.JwtDecoder decoder) {
+        // Exercise the configured issuer/signature validators before accepting traffic.
+        // The existing service-account token is neither stored nor logged.
+        decoder.decode(token());
     }
 
     private String token() {

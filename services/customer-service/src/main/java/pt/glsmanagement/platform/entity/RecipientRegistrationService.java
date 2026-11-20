@@ -20,6 +20,12 @@ public class RecipientRegistrationService {
     RecipientRegistrationService(RecipientRepository repository) { this.repository = repository; }
 
     @Transactional
+    public void delete(java.util.UUID id) {
+        // Shipments keep their own immutable recipient snapshot; only remove the address-book entry.
+        repository.findById(id).ifPresent(repository::delete);
+    }
+
+    @Transactional
     public RecipientResponse registerFromShipment(@Valid RecipientRegistration input) { return register(input); }
 
     @Transactional

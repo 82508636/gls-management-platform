@@ -1,0 +1,10 @@
+.customer-agreements > .table-wrap { margin-top:12px; }
+.customer-agreement-form { padding:18px; }
+.customer-agreement-form fieldset { border:0; padding:0; margin:0; }
+.customer-agreement-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.customer-agreement-grid label { display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; }
+.customer-agreement-grid input:not([type=checkbox]),.customer-agreement-grid select { width:100%; min-height:34px; padding:6px 9px; border:1px solid #cad5e1; border-radius:3px; }
+.customer-agreement-grid .agreement-wide { grid-column:1/-1; }
+.customer-agreement-grid .agreement-check { flex-direction:row; align-items:center; }
+.customer-agreement-actions { display:flex; justify-content:flex-end; gap:8px; border-top:1px solid #d9e1e8; margin-top:16px; padding-top:12px; }
+@media(max-width:700px){.customer-agreement-grid { grid-template-columns:1fr; }.customer-agreement-grid .agreement-wide { grid-column:auto; }}

@@ -21,13 +21,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(SecurityConfig.class)
 class PricingQuoteContractSecurityTest {
     @Autowired MockMvc mvc;
-    @MockitoBean PricingQuoteService service;
+    @MockitoBean ServicePrices service;
     @MockitoBean JwtDecoder jwtDecoder;
 
     @Test void anonymousCannotRequestAQuote() throws Exception {
         mvc.perform(post("/internal/v1/pricing/quotes")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test void explicitAliasRetainsAuthentication() throws Exception {
+        mvc.perform(post("/internal/v1/pricing-service/pricing/quotes")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test @WithMockUser(roles = "ACCOUNTING")
+    void explicitAliasRetainsRoleRestrictions() throws Exception {
+        mvc.perform(post("/internal/v1/pricing-service/pricing/quotes")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test @WithMockUser(roles = "ACCOUNTING")
@@ -54,24 +67,28 @@ class PricingQuoteContractSecurityTest {
                   "parcelCount":1,
                   "lengthCm":null,
                   "widthCm":null,
-                  "heightCm":null
+                  "heightCm":null,
+                  "customerId":"62b8c7d5-55a0-46dd-96f7-b7ac41e33d88",
+                  "shipmentDate":"2026-10-12","country":"PT","postalCode":"1000-001"
                 }
                 """;
         mvc.perform(post("/internal/v1/pricing/quotes")
                         .contentType(MediaType.APPLICATION_JSON).content(payload))
                 .andExpect(status().isOk());
-        verify(service).quote(any(PricingQuoteRequest.class));
+        verify(service).quote(any(ServicePrices.QuoteInput.class));
     }
 
     @Test @WithMockUser(roles = "OPERATOR")
     void missingPricingDataIsReturnedAsNotFoundInsteadOfAnInternalError() throws Exception {
-        when(service.quote(any(PricingQuoteRequest.class))).thenThrow(PricingException.notFound());
+        when(service.quote(any(ServicePrices.QuoteInput.class))).thenThrow(PricingException.notFound());
         var payload = """
                 {
                   "planId":"62b8c7d5-55a0-46dd-96f7-b7ac41e33d87",
                   "routeCode":"INEXISTENTE",
                   "actualWeightKg":4,
-                  "parcelCount":1
+                  "parcelCount":1,
+                  "customerId":"62b8c7d5-55a0-46dd-96f7-b7ac41e33d88",
+                  "shipmentDate":"2026-10-12","country":"PT","postalCode":"1000-001"
                 }
                 """;
 

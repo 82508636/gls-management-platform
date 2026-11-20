@@ -1,6 +1,13 @@
+import {cancelReads,HttpFailure,recoverRead} from './readRecovery'
+import {recoverWrite,clearWriteCache} from './writeRecovery'
+import {apiUrl} from './api'
+import {serviceApiUrl} from './apiPaths'
+
 export type Role = 'ADMIN' | 'OPERATOR' | 'ACCOUNTING' | 'CUSTOMER' | 'DRIVER' | 'FRONT_DESK'
 
 type TokenClaims = {
+  sub?: string
+  iss?: string
   exp?: number
   name?: string
   preferred_username?: string
@@ -31,6 +38,8 @@ const STATE_KEY = 'oidc_state'
 const VERIFIER_KEY = 'oidc_verifier'
 const RETURN_PATH_KEY = 'oidc_return_path'
 const MODE_KEY = 'oidc_mode'
+// Explicit logout survives subsequent refreshes until the user chooses Login.
+// This marker contains no credentials; tokens remain exclusively in memory.
 const SKIP_SILENT_ONCE_KEY = 'oidc_skip_silent_once'
 const SILENT_ERRORS = new Set(['login_required', 'interaction_required', 'consent_required', 'account_selection_required'])
 
@@ -39,17 +48,24 @@ let refreshToken = ''
 let idToken = ''
 let claims: TokenClaims = {}
 let refreshPromise: Promise<void> | null = null
+let sessionGeneration = 0
+const sessionListeners = new Set<(auth: AuthSession) => void>()
+export function subscribeSession(listener: (auth: AuthSession) => void) {
+  sessionListeners.add(listener)
+  return () => { sessionListeners.delete(listener) }
+}
 
 export async function initializeAuth(): Promise<AuthSession> {
   const url = new URL(window.location.href)
   const code = url.searchParams.get('code')
   const oidcError = url.searchParams.get('error')
 
-  if (code || oidcError) {
+  const isCallback = url.pathname === '/' && url.searchParams.has('state') && (code || oidcError)
+  if (isCallback) {
     await handleAuthorizationCallback(url, code, oidcError)
   } else if (!accessToken) {
     if (sessionStorage.getItem(SKIP_SILENT_ONCE_KEY) === 'true') {
-      sessionStorage.removeItem(SKIP_SILENT_ONCE_KEY)
+      return session()
     } else {
       await startAuthorization('silent')
     }
@@ -72,6 +88,7 @@ function session(): AuthSession {
 }
 
 async function login() {
+  sessionStorage.removeItem(SKIP_SILENT_ONCE_KEY)
   await startAuthorization('login')
 }
 
@@ -98,6 +115,9 @@ async function startAuthorization(mode: AuthorizationMode) {
   const destination = `${authority}/protocol/openid-connect/auth?${params}`
   if (mode === 'silent') window.location.replace(destination)
   else window.location.assign(destination)
+  // Navigation is asynchronous. Do not let bootstrap render an unauthenticated
+  // page while the existing SSO session is being restored by the redirect.
+  await new Promise<never>(() => {})
 }
 
 async function handleAuthorizationCallback(url: URL, code: string | null, oidcError: string | null) {
@@ -107,7 +127,7 @@ async function handleAuthorizationCallback(url: URL, code: string | null, oidcEr
   const mode = sessionStorage.getItem(MODE_KEY) as AuthorizationMode | null
   const returnPath = safeReturnPath(sessionStorage.getItem(RETURN_PATH_KEY))
 
-  if (!expectedState || returnedState !== expectedState || !verifier || !mode) {
+  if (!expectedState || returnedState !== expectedState || !verifier || !['login', 'silent'].includes(mode ?? '')) {
     clearAuthorizationRequest()
     throw new Error('Invalid OIDC callback')
   }
@@ -139,24 +159,52 @@ async function logout() {
 }
 
 async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+  const method=(init.method??(input instanceof Request?input.method:'GET')).toUpperCase()
+  // This POST is a read-only calculation (potentially 200 cargo rows), never a persisted operation.
+  const url=new URL(input instanceof Request?input.url:String(input),window.location.href)
+  if(method==='POST'&&/^\/api\/pricing\/customers\/[^/]+\/quote$/.test(url.pathname))return recoverRead(signal=>authenticatedAttempt(input,{...init,signal}),init.signal??(input instanceof Request?input.signal:undefined))
+  if(method==='GET'||method==='HEAD')return recoverRead(signal=>authenticatedAttempt(input,{...init,signal}),init.signal??(input instanceof Request?input.signal:undefined))
+  const request=new Request(input,init)
+  return recoverWrite(request,`${claims.iss??authority}:${claims.sub??''}`,req=>authenticatedAttempt(req,{signal:req.signal}))
+}
+
+async function authenticatedAttempt(input: RequestInfo | URL, init: RequestInit = {}) {
+  const generation = sessionGeneration
   await refreshIfNeeded()
+  init.signal?.throwIfAborted()
+  if (generation !== sessionGeneration) throw new DOMException('Session ended', 'AbortError')
   let response = await fetchWithAccessToken(input, init)
-  if (response.status !== 401 || !refreshToken) return response
+  if (response.status !== 401) return response
+  if (!refreshToken) { clearTokens(); return response }
 
   try {
     await refreshAccessToken()
-  } catch {
-    return response
+  } catch (error) {
+    await response.body?.cancel()
+    // Transient refresh failures belong to read recovery, not to login failure.
+    throw error
   }
-  response.body?.cancel().catch(() => undefined)
+  await response.body?.cancel()
+  init.signal?.throwIfAborted()
+  if (generation !== sessionGeneration) throw new DOMException('Session ended', 'AbortError')
   response = await fetchWithAccessToken(input, init)
+  if (response.status === 401) clearTokens()
   return response
 }
 
-function fetchWithAccessToken(input: RequestInfo | URL, init: RequestInit) {
-  const headers = new Headers(init.headers)
+async function fetchWithAccessToken(input: RequestInfo | URL, init: RequestInit) {
+  const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined))
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
-  const requestInput = input instanceof Request ? input.clone() : input
+  const target = serviceApiUrl(input instanceof Request ? input.url : String(input), apiUrl, window.location.origin)
+  // Reconstruct request bodies as buffered bytes: forwarding a cloned Request
+  // as a stream can make Chromium require HTTP/2 for uploads to the local gateway.
+  const requestInput = input instanceof Request ? new Request(target, {
+    method: input.method, headers: input.headers,
+    body: input.body ? await input.clone().arrayBuffer() : undefined,
+    credentials: input.credentials, mode: input.mode, cache: input.cache,
+    redirect: input.redirect, referrer: input.referrer, referrerPolicy: input.referrerPolicy,
+    integrity: input.integrity, keepalive: input.keepalive, signal: input.signal,
+  }) : target
   return fetch(requestInput, { ...init, headers })
 }
 
@@ -187,7 +235,7 @@ async function refreshAccessToken() {
       client_id: clientId,
       refresh_token: refreshToken,
     })).catch(error => {
-      clearTokens()
+      if(error instanceof HttpFailure && [400,401,403].includes(error.status))clearTokens()
       throw error
     }).finally(() => {
       refreshPromise = null
@@ -197,13 +245,16 @@ async function refreshAccessToken() {
 }
 
 async function requestTokens(body: URLSearchParams) {
+  const generation = sessionGeneration
   const response = await fetch(`${authority}/protocol/openid-connect/token`, {
+    signal: AbortSignal.timeout(20000),
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
   })
-  if (!response.ok) throw new Error(`OIDC token request failed with status ${response.status}`)
+  if (!response.ok) throw new HttpFailure(response.status)
   const tokens = await response.json() as TokenResponse
+  if (generation !== sessionGeneration) throw new DOMException('Session ended', 'AbortError')
   accessToken = tokens.access_token
   refreshToken = tokens.refresh_token ?? refreshToken
   idToken = tokens.id_token ?? idToken
@@ -211,10 +262,14 @@ async function requestTokens(body: URLSearchParams) {
 }
 
 function clearTokens() {
+  clearWriteCache()
+  sessionGeneration++
+  cancelReads()
   accessToken = ''
   refreshToken = ''
   idToken = ''
   claims = {}
+  sessionListeners.forEach(listener => listener(session()))
 }
 
 function clearAuthorizationRequest() {
@@ -229,7 +284,9 @@ function currentReturnPath() {
 }
 
 function safeReturnPath(value: string | null) {
-  return value?.startsWith('/') && !value.startsWith('//') ? value : '/clientes'
+  if (!value?.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u001f]/.test(value)) return '/clientes'
+  const url = new URL(value, window.location.origin)
+  return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : '/clientes'
 }
 
 function decodeJwt(token: string): TokenClaims {

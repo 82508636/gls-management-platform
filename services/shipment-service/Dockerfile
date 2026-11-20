@@ -11,6 +11,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f libs/platform-s
 COPY services/shipment-service/pom.xml services/shipment-service/pom.xml
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f services/shipment-service/pom.xml -DskipTests dependency:go-offline
 COPY services/shipment-service/src services/shipment-service/src
+ARG MAVEN_OPTS="-Xmx256m -XX:ActiveProcessorCount=2"
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f services/shipment-service/pom.xml -DskipTests package
 
 FROM eclipse-temurin:21-jre

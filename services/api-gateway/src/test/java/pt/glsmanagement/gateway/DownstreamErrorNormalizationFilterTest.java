@@ -14,6 +14,19 @@ import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DownstreamErrorNormalizationFilterTest {
+    @Test void preservesOnlyAllowlistedPricingMessages() {
+        var filter=new DownstreamErrorNormalizationFilter(new GatewayErrorResponseWriter(new ObjectMapper().findAndRegisterModules()));
+        for(var message:java.util.List.of("O preço foi alterado. Reveja o cálculo atualizado antes de gravar novamente.","SQL secret table")){
+            var exchange=MockServerWebExchange.from(MockServerHttpRequest.post("/api/shipments"));
+            StepVerifier.create(filter.filter(exchange,current->{
+                current.getResponse().setStatusCode(HttpStatus.BAD_REQUEST);
+                return current.getResponse().writeWith(Mono.just(new DefaultDataBufferFactory().wrap(("{\"message\":\""+message+"\"}").getBytes(StandardCharsets.UTF_8))));
+            })).verifyComplete();
+            var result=exchange.getResponse().getBodyAsString().block();
+            assertThat(result).doesNotContain("SQL secret table");
+            assertThat(result).contains(message.startsWith("O preço")?message:"O pedido é inválido.");
+        }
+    }
     @Test
     void downstreamCannotReplaceTheCanonicalErrorReference() {
         var writer = new GatewayErrorResponseWriter(new ObjectMapper().findAndRegisterModules());

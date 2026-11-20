@@ -9,7 +9,7 @@ import java.util.*;
 import static pt.glsmanagement.platform.servicecatalog.AdditionalFeeDtos.*;
 
 @RestController
-@RequestMapping("/api/additional-fees")
+@RequestMapping({"/api/additional-fees", "/api/catalog-service/additional-fees"})
 class AdditionalFeeController {
     private final AdditionalFeeService service;
     AdditionalFeeController(AdditionalFeeService service) { this.service=service; }

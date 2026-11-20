@@ -22,6 +22,19 @@ class PricingService implements PricingQuoteService {
     @Transactional(readOnly = true)
     List<PlanSummary> list() { return plans.findAllByOrderByUpdatedAtDesc().stream().map(PlanSummary::from).toList(); }
 
+    @Transactional(readOnly=true)
+    List<ShipmentPlanOption> shipmentOptions(){
+        return shipmentOptions(java.time.LocalDate.now(java.time.ZoneId.of("Europe/Lisbon")));
+    }
+
+    @Transactional(readOnly=true)
+    List<ShipmentPlanOption> shipmentOptions(java.time.LocalDate shipmentDate){
+        return plans.findAllByOrderByUpdatedAtDesc().stream().filter(p->p.availableOn(shipmentDate))
+            .map(p->new ShipmentPlanOption(p.id(),p.designation(),p.version(),p.validFrom(),p.validTo(),
+                p.routes().stream().filter(PricingRoute::enabled).map(r->new ShipmentRouteOption(r.code(),r.designation(),r.destinationCountry())).toList()))
+            .filter(p->!p.routes().isEmpty()).toList();
+    }
+
     @Transactional(readOnly = true)
     PlanDetail detail(UUID id) { return PlanDetail.from(findPlan(id)); }
 
@@ -49,7 +62,7 @@ class PricingService implements PricingQuoteService {
     @Transactional
     RouteResponse addRoute(UUID planId, RouteCreateRequest request, String actor) {
         var plan = findPlan(planId);
-        plan.requireDraft();
+        plan.requireEditable();
         var code = normalizeCode(request.code());
         if (routes.existsByPlanIdAndCodeIgnoreCase(planId, code)) throw PricingException.duplicate();
         validateRoute(request.maxPieceWeightKg(), request.additionalStepPrice(), request.brackets());
@@ -85,7 +98,7 @@ class PricingService implements PricingQuoteService {
     void deleteRoute(UUID planId, UUID routeId, String actor) {
         var route = routes.findByIdAndPlanId(routeId, planId).orElseThrow(PricingException::notFound);
         var plan = route.plan();
-        plan.requireDraft();
+        plan.requireEditable();
         plan.routes().remove(route);
         plan.touch(actor);
     }
@@ -139,6 +152,9 @@ class PricingService implements PricingQuoteService {
     @Override
     @Transactional(readOnly = true)
     public PricingQuote quote(PricingQuoteRequest request) {
+        // Legacy quote API has no shipment date; use today's business date.
+        if (!findPlan(request.planId()).availableOn(java.time.LocalDate.now(java.time.ZoneId.of("Europe/Lisbon"))))
+            throw PricingException.invalidState();
         var simulation = simulate(new SimulationRequest(request.planId(), request.routeCode(),
                 request.actualWeightKg(), request.parcelCount(), request.lengthCm(), request.widthCm(),
                 request.heightCm()));
@@ -164,9 +180,9 @@ class PricingService implements PricingQuoteService {
                 .multiply(BigDecimal.valueOf(parcels)).divide(CUBIC_CENTIMETRES_PER_CUBIC_METRE, 3, RoundingMode.CEILING);
     }
 
-    private static void validateActivation(PricingPlan plan) {
+    private void validateActivation(PricingPlan plan) {
         var valid = plan.routes().stream().anyMatch(route -> route.enabled() && !route.brackets().isEmpty());
-        if (!valid) throw PricingException.invalidConfiguration();
+        if (!valid && plans.configuredServiceGroups(plan.id())==0) throw PricingException.invalidConfiguration();
     }
 
     private static void validateRoute(BigDecimal maxWeight, BigDecimal additionalPrice, List<BracketRequest> brackets) {

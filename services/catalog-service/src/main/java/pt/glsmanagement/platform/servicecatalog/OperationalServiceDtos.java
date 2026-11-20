@@ -36,7 +36,14 @@ final class OperationalServiceDtos {
             boolean pricePerVolume,
             boolean pricePerCubicMeter,
             boolean pricePerDimensions,
-            boolean priceByBracket) {}
+            boolean priceByBracket,
+            @DecimalMin(value="0", inclusive=false) @Digits(integer=9,fraction=6) BigDecimal volumetricDivisor,
+            @DecimalMin(value="0", inclusive=false) @Digits(integer=7,fraction=6) BigDecimal weightRoundingStepKg) {
+        PricingRequest(OperationalService.PriceCalculationRule rule, OperationalService.SalesCalculationRule sales,
+                       String carrier, OperationalService.VatMode vat, boolean volume, boolean cubic, boolean dimensions, boolean bracket) {
+            this(rule,sales,carrier,vat,volume,cubic,dimensions,bracket,null,null);
+        }
+    }
 
     record PackageLimitRequest(
             @NotNull OperationalService.PackageType packageType,
@@ -76,7 +83,7 @@ final class OperationalServiceDtos {
 
     record RestrictionsRequest(
             @NotNull Set<UUID> exclusiveCustomerIds,
-            @NotNull Set<@Pattern(regexp = "LTFT0[12]") String> blockedAgencies) {}
+            @NotNull Set<@Pattern(regexp = "LTFT") String> blockedAgencies) {}
 
     record Request(
             @NotNull @Valid IdentityRequest identity,
@@ -126,7 +133,7 @@ final class OperationalServiceDtos {
                             zone.transitMinHours(), zone.transitMaxHours())).toList());
             var pricing = new PricingRequest(value.priceCalculationRule(), value.salesCalculationRule(),
                     value.forcedCarrier(), value.vatMode(), value.pricePerVolume(), value.pricePerCubicMeter(),
-                    value.pricePerDimensions(), value.priceByBracket());
+                    value.pricePerDimensions(), value.priceByBracket(), value.volumetricDivisor(), value.weightRoundingStepKg());
             var limits = new LimitsResponse(value.packageLimits().stream().map(item -> new PackageLimitResponse(
                     item.packageType(), item.maxWeightKg(), item.maxLengthCm(), item.maxWidthCm(), item.maxHeightCm(),
                     item.maxCombinedCm())).toList(), value.totalVolumesMin(), value.totalVolumesMax(),
@@ -159,4 +166,3 @@ final class OperationalServiceDtos {
         }
     }
 }
-

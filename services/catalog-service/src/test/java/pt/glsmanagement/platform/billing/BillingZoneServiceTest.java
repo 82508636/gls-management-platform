@@ -12,11 +12,42 @@ import static pt.glsmanagement.platform.billing.BillingZoneDtos.*;
 class BillingZoneServiceTest {
     private BillingZoneRepository repository;
     private BillingZoneService service;
+    private PostalCodeDirectory postalCodes;
 
     @BeforeEach void setUp() {
         repository = mock(BillingZoneRepository.class);
-        service = new BillingZoneService(repository);
+        postalCodes = mock(PostalCodeDirectory.class);
+        service = new BillingZoneService(repository,postalCodes);
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Test void rejectsCodesMissingFromTheImportedReferenceBeforeMatchingZones() {
+        when(postalCodes.contains("PT","9999-999")).thenReturn(false);
+        assertThat(service.matching("PT","9999-999")).isEmpty();
+        verify(repository,never()).findAll();
+    }
+
+    @Test void rejectsMalformedIberianCodesBeforeMatchingCustomZones() {
+        assertThat(service.matching("PT", "4820")).isEmpty();
+        assertThat(service.matching("ES", "28 001")).isEmpty();
+        verify(repository, never()).findAll();
+        verifyNoInteractions(postalCodes);
+    }
+
+    @Test void referenceZonesUseRegionalPrefixWhileRespectingStrictGlobalGuard() {
+        var zone = mock(BillingZone.class);
+        var id = UUID.randomUUID();
+        when(zone.id()).thenReturn(id);
+        when(zone.active()).thenReturn(true);
+        when(zone.country()).thenReturn("PT");
+        when(zone.referenceCountry()).thenReturn("PT");
+        when(zone.referenceRegion()).thenReturn("CONTINENTAL");
+        when(repository.findAll()).thenReturn(List.of(zone));
+        when(postalCodes.contains("PT", "4820-999")).thenReturn(true);
+        when(postalCodes.iberianPrefixContains("PT", "CONTINENTAL", "4820-999")).thenReturn(true);
+        assertThat(service.matching("PT", "4820-999")).containsExactly(id);
+        when(postalCodes.contains("PT", "4820-999")).thenReturn(false);
+        assertThat(service.matching("PT", "4820-999")).isEmpty();
     }
 
     @Test void normalizesIdentityCountryAndPostalPatterns() {

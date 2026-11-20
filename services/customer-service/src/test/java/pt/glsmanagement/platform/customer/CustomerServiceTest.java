@@ -26,11 +26,12 @@ class CustomerServiceTest {
     @Mock CustomerRepository repository;
     @Mock CustomerCodeGenerator codeGenerator;
     @Mock RecipientRegistrationService recipientRegistrationService;
+    @Mock CustomerEditHistory editHistory;
     @InjectMocks CustomerService service;
 
     @Test
     void rejectsDuplicateNormalizedVatBeforeAllocatingACode() {
-        var request = request("Cliente", "LTFT01", "PT 501.234.567");
+        var request = request("Cliente", "LTFT", "PT 501.234.567");
         when(repository.existsByVatKey("PT:501234567")).thenReturn(true);
 
         assertThatThrownBy(() -> service.create(request))
@@ -42,8 +43,8 @@ class CustomerServiceTest {
 
     @Test
     void assignsAgencyCodeCreatesInactiveCustomerAndSynchronizesRecipient() {
-        var request = request("Cliente Taipas", "LTFT02", "PT999");
-        when(codeGenerator.next("LTFT02")).thenReturn("200001");
+        var request = request("Cliente Taipas", "LTFT", "PT999");
+        when(codeGenerator.next("LTFT")).thenReturn("200001");
         when(repository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var result = service.create(request);
@@ -60,28 +61,29 @@ class CustomerServiceTest {
     @Test
     void updatesRecipientWithoutChangingApprovalStatus() {
         var customerId = UUID.randomUUID();
-        var original = Customer.create(request("Cliente inicial", "LTFT01", "501234567"), "100001",
+        var original = Customer.create(request("Cliente inicial", "LTFT", "501234567"), "100001",
                 VatNumberNormalizer.normalize("PT", "501234567"));
         original.setActive(true);
         when(repository.findById(customerId)).thenReturn(Optional.of(original));
 
-        var result = service.update(customerId, request("Cliente atualizado", "LTFT01", "PT 501-234-567"));
+        var result = service.update(customerId, request("Cliente atualizado", "LTFT", "PT 501-234-567"));
 
         assertThat(result.active()).isTrue();
         var recipient = org.mockito.ArgumentCaptor.forClass(RecipientRegistration.class);
         verify(recipientRegistrationService).registerFromCustomer(recipient.capture());
         assertThat(recipient.getValue().code()).isEqualTo("100001");
         assertThat(recipient.getValue().designation()).isEqualTo("Cliente atualizado");
+        verify(editHistory).record(org.mockito.ArgumentMatchers.eq(customerId), any(), any());
     }
 
     @Test
     void rejectsAgencyChanges() {
         var customerId = UUID.randomUUID();
-        var original = Customer.create(request("Cliente", "LTFT01", "501234567"), "100001",
+        var original = Customer.create(request("Cliente", "LTFT", "501234567"), "100001",
                 VatNumberNormalizer.normalize("PT", "501234567"));
         when(repository.findById(customerId)).thenReturn(Optional.of(original));
 
-        assertThatThrownBy(() -> service.update(customerId, request("Cliente", "LTFT02", "501234567")))
+        assertThatThrownBy(() -> service.update(customerId, request("Cliente", "OTHER", "501234567")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

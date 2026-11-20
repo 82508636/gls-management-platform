@@ -23,6 +23,9 @@ class IdentityAdminController {
 
     @GetMapping List<IdentityUserResponse> list() { return service.list(); }
 
+    @GetMapping("/collaborator-links")
+    List<IdentityLifecycleService.AccountLink> links() { return service.accountLinks(); }
+
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     IdentityUserResponse join(@Valid @RequestBody JoinerRequest request, @AuthenticationPrincipal Jwt actor) {
         return service.join(request, actor);

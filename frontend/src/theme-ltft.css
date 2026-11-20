@@ -1,0 +1,27 @@
+.theme-selector { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-top:1px solid #e7ebee; color:#17212b; font-size:14px; white-space:nowrap; }
+.theme-selector select { width:auto; min-height:32px; padding:4px 24px 4px 8px; border:1px solid #cbd5df; border-radius:4px; background:#fff; color:#172a37; font-size:13px; }
+.app-shell .shipment-price { display:inline-block; padding:3px 7px; border:1px solid #111; border-radius:4px; background:#fff; color:#111; font-size:12px; white-space:nowrap; }
+.shipment-no-actions { display:block; padding:9px 12px; color:#5d6f7d; font-size:12px; }
+.split-action { align-items:stretch; }
+.split-action details { display:flex; }
+.split-action summary { height:100%; }
+@media (min-width:901px) {
+  .app-shell > header .entity-drawer { top:60px; width:205px; visibility:visible; opacity:1; transform:none; transition:none; box-shadow:none; background:#fff; border-right:1px solid #dce2e8; }
+  .app-shell > header .entity-drawer-head { display:none; }
+  .app-shell > header .entity-drawer-links { height:100%; padding:12px 9px; background:#fff; }
+  .app-shell > header .entity-drawer-links>.drawer-page-link,.app-shell > header .entity-drawer-links>.drawer-section-toggle,.app-shell > header .drawer-submenu button { min-height:34px; padding:7px 9px; border:0; border-radius:4px; color:#20343f; background:transparent; font-size:13px; font-weight:500; text-align:left; }
+  .app-shell > header .entity-drawer-links>.drawer-page-link:hover,.app-shell > header .drawer-submenu button:hover { background:#f5f3e4; }
+  .app-shell > header .entity-drawer-links>.drawer-page-link.is-active,.app-shell > header .drawer-submenu button.is-active { background:#ffd400; color:#17212b; }
+  .app-shell > header .drawer-category-label { margin:14px 0 4px; padding:8px 9px 0; border-top:1px solid #dce2e8; color:#647682; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+  .app-shell > header .drawer-category-label:first-child { border:0; margin-top:0; }
+  .app-shell > header .drawer-submenu { background:transparent; padding:0; }
+  .app-shell > header .drawer-section-arrow { border-color:#526672; }
+  .app-shell > main { width:calc(100% - 237px); max-width:none; margin-left:221px; margin-right:16px; }
+  html[data-ltft-theme='compacta'] .app-shell > header .entity-drawer,html[data-ltft-theme='compacta'] .app-shell > header .entity-drawer-links { background:#172833; }
+  html[data-ltft-theme='compacta'] .app-shell > header .entity-drawer-links>.drawer-page-link,html[data-ltft-theme='compacta'] .app-shell > header .entity-drawer-links>.drawer-section-toggle,html[data-ltft-theme='compacta'] .app-shell > header .drawer-submenu button { color:#e9f0f2; }
+  html[data-ltft-theme='compacta'] .app-shell > header .entity-drawer-links>.drawer-page-link.is-active,html[data-ltft-theme='compacta'] .app-shell > header .drawer-submenu button.is-active { color:#17212b; background:#ffd400; }
+  html[data-ltft-theme='compacta'] .app-shell > header .drawer-category-label { color:#bdcbd3; border-color:#4e5f69; }
+  html[data-ltft-theme='compacta'] .app-shell > header .drawer-section-arrow { border-color:#d9e3e7; }
+}
+html[data-ltft-theme='compacta'] .workspace-page>.panel { padding:12px; }
+html[data-ltft-theme='compacta'] .workspace-page table th,html[data-ltft-theme='compacta'] .workspace-page table td { padding-top:7px; padding-bottom:7px; }

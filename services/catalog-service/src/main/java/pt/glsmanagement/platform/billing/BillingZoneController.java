@@ -10,12 +10,15 @@ import java.util.*;
 import static pt.glsmanagement.platform.billing.BillingZoneDtos.*;
 
 @RestController
-@RequestMapping("/api/billing/zones")
+@RequestMapping({"/api/billing/zones", "/api/catalog-service/billing/zones"})
 class BillingZoneController {
     private final BillingZoneService service;
     BillingZoneController(BillingZoneService service) { this.service = service; }
 
     @GetMapping List<Response> list(@RequestParam(required = false) Boolean active) { return service.list(active); }
+    @GetMapping("/matching") Set<UUID> matching(@RequestParam String country,@RequestParam String postalCode) { return service.matching(country,postalCode); }
+    @GetMapping("/postal-prefix-validation") PostalPrefixValidation validatePrefix(@RequestParam String country,@RequestParam String postalCode) { return service.validatePrefix(country,postalCode); }
+    @GetMapping("/{id}/postal-reference") PostalReferencePage reference(@PathVariable UUID id, @RequestParam(defaultValue = "") String search, @RequestParam(defaultValue = "0") int page) { return service.referenceCodes(id, search, page); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     Response create(@Valid @RequestBody CreateRequest request, @AuthenticationPrincipal Jwt jwt) {
         return service.create(request, actor(jwt));

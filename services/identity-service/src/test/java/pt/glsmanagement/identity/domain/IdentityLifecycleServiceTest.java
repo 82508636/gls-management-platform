@@ -14,10 +14,46 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class IdentityLifecycleServiceTest {
+    @Test
+    void linkedCollaboratorCannotCreateAnotherAccount() {
+        var id=java.util.UUID.randomUUID();
+        when(accounts.existsById(id)).thenReturn(true);
+        var request=new JoinerRequest("user", "user@example.test", "First", "Last",
+                PlatformRole.DRIVER, "New-Password-123!", false, id);
+        assertThatThrownBy(()->service.join(request,actor)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        verify(keycloak,never()).create(request);
+    }
+
+    @Test
+    void invalidCollaboratorDoesNotCreateAccount() {
+        var id=java.util.UUID.randomUUID();
+        doThrow(new IllegalArgumentException("inactive")).when(collaborators).requireActive(id,actor);
+        var request=new JoinerRequest("user", "user@example.test", "First", "Last",
+                PlatformRole.DRIVER, "New-Password-123!", true, id);
+        assertThatThrownBy(()->service.join(request,actor)).isInstanceOf(IllegalArgumentException.class);
+        verify(keycloak,never()).create(request);
+    }
+
+    @Test
+    void reservesCollaboratorBeforeCreatingAndPersistsUserId() {
+        var id=java.util.UUID.randomUUID();
+        var request=new JoinerRequest("user", "user@example.test", "First", "Last",
+                PlatformRole.DRIVER, "New-Password-123!", false, id);
+        when(keycloak.create(request)).thenReturn(new IdentityUserResponse("kc-id","user","user@example.test","First","Last",true,Set.of(PlatformRole.DRIVER)));
+        service.join(request,actor);
+        var order=inOrder(collaborators,accounts,keycloak);
+        order.verify(collaborators).requireActive(id,actor);
+        order.verify(accounts).existsById(id);
+        order.verify(accounts).saveAndFlush(org.mockito.ArgumentMatchers.any());
+        order.verify(keycloak).create(request);
+        order.verify(accounts).saveAndFlush(org.mockito.ArgumentMatchers.argThat(a->"kc-id".equals(a.userId) && id.equals(a.collaboratorId)));
+    }
     private final KeycloakAdminClient keycloak = mock(KeycloakAdminClient.class);
     private final IdentityAuditRepository audit = mock(IdentityAuditRepository.class);
     private final IdentityAccessControl accessControl = mock(IdentityAccessControl.class);
-    private final IdentityLifecycleService service = new IdentityLifecycleService(keycloak, audit, accessControl);
+    private final CollaboratorAccountRepository accounts = mock(CollaboratorAccountRepository.class);
+    private final CollaboratorAccountLookup collaborators = mock(CollaboratorAccountLookup.class);
+    private final IdentityLifecycleService service = new IdentityLifecycleService(keycloak, audit, accessControl, accounts, collaborators);
     private final Jwt actor = Jwt.withTokenValue("token").header("alg", "none")
             .subject("admin-subject").claim("preferred_username", "admin.user").build();
 
