@@ -45,6 +45,8 @@ management:
   health:
     rabbit:
       enabled: ${LTFT_NOTIFICATIONS_ENABLED:false}
+    mail:
+      enabled: ${LTFT_NOTIFICATIONS_ENABLED:false}
   endpoints:
     web:
       exposure:

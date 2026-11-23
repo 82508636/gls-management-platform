@@ -107,7 +107,9 @@ jobs:
             IDENTITY_POSTGRES_PASSWORD CATALOG_POSTGRES_PASSWORD PRICING_POSTGRES_PASSWORD \
             SHIPMENT_POSTGRES_PASSWORD KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_JML_CLIENT_SECRET
           do
-            echo "$name=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
           done
       - name: Install frontend and E2E runtime
         working-directory: frontend
