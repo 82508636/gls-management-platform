@@ -4,6 +4,7 @@ import { assertTestIsolation } from './assert-test-isolation.mjs'
 
 assertTestIsolation()
 import { verifyReferenceCache } from './reference-cache-e2e.mjs'
+import { verifyRateLimit } from './rate-limit-e2e.mjs'
 
 const keycloakUrl = process.env.KEYCLOAK_BASE_URL ?? 'http://localhost:8180'
 const gatewayUrl = process.env.GATEWAY_BASE_URL ?? 'http://localhost:8090'
@@ -233,19 +234,17 @@ if (!oversizedHeaderRejected) throw new Error('O gateway aceitou um cabeçalho s
 await verifyReferenceCache(() => expectStatus('/api/reference-data/account-profiles', 200, token))
 console.log('PASS cache de referências: HIT e conteúdo idêntico em leituras consecutivas')
 
-const limitedResponses = await Promise.all(Array.from({ length: 80 }, () =>
-  fetch(`${gatewayUrl}/api/customers?page=0&size=1`, {
+// Allow a few tokens to replenish after preceding reference-cache checks. Small
+// batches test the rate limit without first exhausting the independent bulkhead.
+await new Promise(resolve => setTimeout(resolve, 1100))
+const statusCounts = await verifyRateLimit(() =>
+  fetch(`${gatewayUrl}/api/reference-data/account-profiles`, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(20_000),
-  })))
-const limitedStatuses = limitedResponses.map(response => response.status)
-await Promise.all(limitedResponses.map(response => response.arrayBuffer()))
-const statusCounts = Object.fromEntries(Object.entries(Object.groupBy(limitedStatuses, String))
-  .map(([status, responses]) => [status, responses.length]))
-if (limitedStatuses.some(status => status !== 200 && status !== 429)) {
-  throw new Error(`A saturação produziu estados inesperados: ${JSON.stringify(statusCounts)}`)
-}
-if (!limitedStatuses.includes(429)) throw new Error(`O rate limiting não saturou: ${JSON.stringify(statusCounts)}`)
+  }))
+// Verify that the limiter recovers instead of leaving the client blocked.
+await new Promise(resolve => setTimeout(resolve, 1200))
+await expectStatus('/api/reference-data/account-profiles', 200, token)
 console.log('PASS OIDC Authorization Code + PKCE')
 console.log('PASS 401 comum com traceId')
 console.log('PASS 403 comum com traceId')
@@ -255,4 +254,4 @@ console.log('PASS HEAD autenticado')
 console.log('PASS limite de payload')
 console.log('PASS limite de cabeçalhos')
 console.log('PASS cache de referências após validação JML')
-console.log('PASS saturação do rate limiting')
+console.log(`PASS saturação do rate limiting: ${JSON.stringify(statusCounts)}`)

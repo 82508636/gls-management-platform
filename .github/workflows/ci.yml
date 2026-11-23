@@ -43,6 +43,8 @@ jobs:
         run: node --test scripts/dependency-metrics-contract.test.mjs
       - name: E2E temporary user cleanup safety
         run: node --test scripts/e2e-user-cleanup.test.mjs scripts/reference-cache-e2e.test.mjs
+      - name: Gateway rate limit test contract
+        run: node --test scripts/rate-limit-e2e.test.mjs
 
   notification-integration:
     runs-on: ubuntu-latest
