@@ -187,3 +187,69 @@ jobs:
       - name: Stop local infrastructure
         if: always()
         run: docker compose --profile monitoring --profile logging down -v
+
+  supplier-empty-cutover-e2e:
+    runs-on: ubuntu-latest
+    needs: unit-and-build
+    timeout-minutes: 45
+    env:
+      KEYCLOAK_ADMIN: e2e-admin
+      KEYCLOAK_BASE_URL: http://localhost:8180
+      KEYCLOAK_REALM: ltft
+      KEYCLOAK_JML_CLIENT_ID: ltft-jml-service
+      OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
+      E2E_APP_URL: http://localhost:5173
+      VITE_GATEWAY_API_URL: http://localhost:8090/api
+      PLAYWRIGHT_EXECUTABLE_PATH: /usr/bin/google-chrome
+      COMPOSE_FILE: compose.yaml:compose.test.yaml:compose.supplier-split.test.yaml:compose.supplier-empty-cutover.test.yaml
+      COMPOSE_PROJECT_NAME: gls-management-platform-test
+      LTFT_TEST_SUPPLIER_CUTOVER: empty
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Generate ephemeral infrastructure secrets
+        shell: bash
+        run: |
+          for name in PICKUP_POSTGRES_PASSWORD CUSTOMER_POSTGRES_PASSWORD WORKFORCE_POSTGRES_PASSWORD IDENTITY_POSTGRES_PASSWORD CATALOG_POSTGRES_PASSWORD PRICING_POSTGRES_PASSWORD SHIPMENT_POSTGRES_PASSWORD KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_JML_CLIENT_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Install frontend and browser test runtime
+        working-directory: frontend
+        run: |
+          npm ci
+          npm install --no-save playwright@1.62.1
+      - name: Start isolated Keycloak
+        run: docker compose up -d --wait keycloak
+      - name: Start isolated supplier cutover topology
+        run: docker compose up -d --build --wait api-gateway
+      - name: Start frontend
+        working-directory: frontend
+        run: npm run dev -- --host 127.0.0.1 > /tmp/ltft-supplier-frontend.log 2>&1 &
+      - name: Wait for application
+        run: |
+          timeout 180 bash -c 'until curl --fail --silent http://localhost:8090/readyz; do sleep 2; done'
+          timeout 60 bash -c 'until curl --fail --silent http://localhost:5173; do sleep 2; done'
+      - name: Snapshot and back up synthetic billing zones
+        run: node scripts/supplier-zones-backup-ci.mjs prepare
+      - name: Exercise supplier guard and unavailable catalog
+        run: node scripts/supplier-cutover-smoke.mjs
+      - name: Wait for catalog recovery
+        run: docker compose up -d --wait api-gateway
+      - name: Shipment lifecycle with supplier cutover
+        run: node scripts/us08-integration-check.mjs --filters --collections
+      - name: Verify and restore isolated billing zones
+        run: node scripts/supplier-zones-backup-ci.mjs verify
+      - name: Isolated diagnostic logs
+        if: failure()
+        run: |
+          cat /tmp/ltft-supplier-frontend.log || true
+          docker compose logs --no-color catalog-service supplier-service api-gateway shipment-service || true
+      - name: Stop isolated infrastructure
+        if: always()
+        run: docker compose down
