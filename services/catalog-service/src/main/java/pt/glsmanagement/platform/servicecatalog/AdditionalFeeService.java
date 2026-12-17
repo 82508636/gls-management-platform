@@ -13,12 +13,12 @@ class AdditionalFeeService {
     private final AdditionalFeeRepository fees;
     private final OperationalServiceRepository services;
     private final BillingZoneLookup zones;
-    private final SupplierRepository suppliers;
+    private final SupplierCarrierLookup suppliers;
     AdditionalFeeService(AdditionalFeeRepository fees, OperationalServiceRepository services, BillingZoneLookup zones) {
         this(fees,services,zones,null);
     }
     @org.springframework.beans.factory.annotation.Autowired
-    AdditionalFeeService(AdditionalFeeRepository fees, OperationalServiceRepository services, BillingZoneLookup zones,SupplierRepository suppliers) {
+    AdditionalFeeService(AdditionalFeeRepository fees, OperationalServiceRepository services, BillingZoneLookup zones,SupplierCarrierLookup suppliers) {
         this.fees=fees;this.services=services;this.zones=zones;this.suppliers=suppliers;
     }
     @Transactional(readOnly=true)
@@ -55,7 +55,7 @@ class AdditionalFeeService {
         Set<UUID> serviceIds = new HashSet<>();
         for (var rule : request.priceRules()) {
             require(rule.supplier()==null||rule.supplierId()==null);
-            if(rule.supplierId()!=null)require(suppliers!=null&&suppliers.findById(rule.supplierId()).map(s->s.data.active()&&s.data.carrier()).orElse(false));
+            if(rule.supplierId()!=null)require(suppliers!=null&&suppliers.active(rule.supplierId()));
             require(selectors.add(rule.serviceId()+"|"+rule.supplier()+"|"+rule.supplierId()+"|"+rule.billingZoneId()));
             if (rule.serviceId()!=null) serviceIds.add(rule.serviceId());
             if (rule.billingZoneId()!=null) zoneIds.add(rule.billingZoneId());

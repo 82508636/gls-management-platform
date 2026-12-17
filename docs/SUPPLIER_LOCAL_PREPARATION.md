@@ -32,8 +32,17 @@ estiver sem recursos, nem usar este ensaio para justificar um corte real.
 
 ## Âmbito revisto: fornecedores novos
 
-O utilizador indicou que não pretende migrar os fornecedores existentes; quer
-preservar apenas as zonas de faturação. As zonas, códigos postais e referências
+Atualização: foi posteriormente autorizada a preservação e migração dos
+fornecedores existentes, certificados e ligações dos envios. A ferramenta
+`SupplierOnlyMigrator` prepara apenas essa cópia, sem transferir taxas nem
+reservas antigas. O ensaio na CI passou com dados fictícios, mas isso não
+constitui autorização para executar uma cópia real sem confirmar backups,
+escritores parados, base de destino vazia, proteção ativa e recuperação.
+O caminho de fornecedores vazios abaixo é mantido como histórico e não deve
+ser usado para ocultar os fornecedores existentes.
+
+Na decisão anterior, o utilizador não pretendia migrar fornecedores; essa decisão
+foi substituída pela autorização acima. As zonas, códigos postais e referências
 respetivas continuam na base de catálogo existente. Não apagar nem recriar essa
 base, e manter os identificadores e associações já usados pelos serviços.
 As bases antigas ficam intactas: não migrar não significa autorização para as

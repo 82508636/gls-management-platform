@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][ValidateSet('Export','Verify','SelfTest')][string]$Mode,
-    [ValidateSet('catalog','pricing')][string]$Database='catalog',
+    [ValidateSet('catalog','pricing','shipment')][string]$Database='catalog',
     [string]$BackupFile,
     [switch]$ConfirmStoppedWriters,
     [switch]$CompareSource,
@@ -31,6 +31,25 @@ public static class LtftBackupProcess {
   }
   public static byte[] Capture(string exe, string[] args, int limit, int timeoutSeconds) {
     return CaptureAsync(exe,args,limit,timeoutSeconds).GetAwaiter().GetResult();
+  }
+  public static string Digest(string exe, string[] args, long limit, int timeoutSeconds) {
+    return DigestAsync(exe,args,limit,timeoutSeconds).GetAwaiter().GetResult();
+  }
+  static async Task<string> DigestAsync(string exe,string[] args,long limit,int timeoutSeconds) {
+    using var p=Start(exe,args,false); using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+    using var hash=System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+    byte[] buffer=new byte[65536]; long total=0;
+    try {
+      var err=p.StandardError.BaseStream.CopyToAsync(Stream.Null,cancel.Token); int n;
+      while((n=await p.StandardOutput.BaseStream.ReadAsync(buffer.AsMemory(),cancel.Token))!=0) {
+        total+=n; if(total>limit) throw new Exception("Tabela excede o limite seguro de comparação.");
+        hash.AppendData(buffer,0,n);
+      }
+      await p.WaitForExitAsync(cancel.Token); await err;
+      if(p.ExitCode!=0) throw new Exception("A comparação em fluxo falhou.");
+      return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    } catch { try { if(!p.HasExited) p.Kill(true); } catch {} throw; }
+    finally { Array.Clear(buffer,0,buffer.Length); }
   }
   static async Task<byte[]> CaptureAsync(string exe,string[] args,int limit,int timeoutSeconds) {
     using var p=Start(exe,args,false); using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
@@ -74,8 +93,10 @@ $definitions=@{
     catalog=@{
         Tables=@('supplier_categories','suppliers','supplier_addresses','supplier_certificates','supplier_certificate_history',
           'supplier_invoices','supplier_payments','supplier_payment_allocations','supplier_documents','supplier_edit_history',
-          'additional_fees','request_operations')
-        Essential=@('suppliers','supplier_invoices','supplier_payments','supplier_documents','request_operations')
+          'additional_fees','request_operations','billing_zones','billing_zone_postal_codes','operational_service_zones')
+        LargeTables=@('postal_code_reference','european_postal_reference')
+        Essential=@('suppliers','supplier_invoices','supplier_payments','supplier_documents','request_operations',
+          'billing_zones','billing_zone_postal_codes','operational_service_zones','postal_code_reference','european_postal_reference')
         Sequences=@('supplier_code_seq','supplier_edit_history_id_seq')
         FixtureTable='suppliers'
     }
@@ -87,7 +108,16 @@ $definitions=@{
           'customer_pricing_plans','customer_price_audit','plan_fee_assignments','plan_fee_audit',
           'customer_fee_overrides','customer_fee_override_audit','pricing_edit_history','additional_fees')
         Sequences=@('customer_price_audit_id_seq','plan_fee_audit_id_seq','customer_fee_override_audit_id_seq','pricing_edit_history_id_seq')
+        LargeTables=@()
         FixtureTable='pricing_plans'
+    }
+    shipment=@{
+        Tables=@('shipments','shipment_history','collection_requests','pickup_tasks','customer_recipient_preferences','request_operations')
+        OptionalTables=@('notification_outbox','email_notification_delivery')
+        Essential=@('shipments','shipment_history','collection_requests','pickup_tasks','request_operations')
+        LargeTables=@()
+        Sequences=@('shipment_number_seq','collection_request_number_seq')
+        FixtureTable='shipments'
     }
 }
 $definition=$definitions[$Database]
@@ -185,7 +215,15 @@ function Assert-WorkSource {
     return $source
 }
 function Compare-Database([string]$Source,[string]$SourceUser,[string]$SourceDb,[string]$Target,[string]$TargetDb) {
-    foreach ($table in $definition.Tables) {
+    $tables=@($definition.Tables)
+    foreach($table in $definition.OptionalTables) {
+        $query="SELECT CASE WHEN to_regclass('public.$table') IS NULL THEN 'ABSENT' ELSE 'PRESENT' END"
+        $left=Invoke-DockerText @('exec',$Source,'psql','-X','-q','-U',$SourceUser,'-d',$SourceDb,'-v','ON_ERROR_STOP=1','-Atc',$query) 60
+        $right=Invoke-DockerText @('exec',$Target,'psql','-X','-q','-U','postgres','-d',$TargetDb,'-v','ON_ERROR_STOP=1','-Atc',$query) 60
+        if($left -notin @('PRESENT','ABSENT') -or $left -cne $right) { throw 'Uma tabela opcional diverge entre origem e restauro.' }
+        if($left -eq 'PRESENT') { $tables+= $table }
+    }
+    foreach ($table in $tables) {
         # Exact counts plus a deterministic SHA-256 of the sorted row hashes.
         # Only digests leave PostgreSQL; neither data nor digests are printed.
         # Refuse larger tables before an unbounded string aggregation can exhaust
@@ -196,6 +234,14 @@ function Compare-Database([string]$Source,[string]$SourceUser,[string]$SourceDb,
         if ($left -notmatch '^[0-9]+:[a-f0-9]{64}$' -or $right -notmatch '^[0-9]+:[a-f0-9]{64}$') { throw 'Não foi possível comparar uma tabela; não prosseguir com o corte.' }
         if ([long]($left -split ':')[0] -gt 100000 -or [long]($right -split ':')[0] -gt 100000) { throw 'Uma tabela excede o limite seguro de comparação; não prosseguir com o corte.' }
         if ($left -cne $right) { throw 'O restauro diverge da origem numa tabela; não prosseguir com o corte.' }
+    }
+    foreach ($table in $definition.LargeTables) {
+        # Stream sorted rows through SHA-256 without retaining or printing data.
+        # The bounded stream fails closed rather than silently truncating output.
+        $query="COPY (SELECT row_to_json(t)::text FROM $table t ORDER BY 1) TO STDOUT"
+        $left=[LtftBackupProcess]::Digest($docker,@('exec','-e','PGOPTIONS=-c statement_timeout=240000 -c work_mem=4MB',$Source,'psql','-X','-q','-U',$SourceUser,'-d',$SourceDb,'-v','ON_ERROR_STOP=1','-c',$query),536870912,300)
+        $right=[LtftBackupProcess]::Digest($docker,@('exec','-e','PGOPTIONS=-c statement_timeout=240000 -c work_mem=4MB',$Target,'psql','-X','-q','-U','postgres','-d',$TargetDb,'-v','ON_ERROR_STOP=1','-c',$query),536870912,300)
+        if ($left -cne $right) { throw 'Uma referência postal restaurada diverge da origem; não prosseguir com o corte.' }
     }
     foreach($sequence in $definition.Sequences) {
         $query="BEGIN READ ONLY; SET LOCAL statement_timeout='30s'; SELECT last_value::text || ':' || is_called::text FROM $sequence; COMMIT;"
@@ -241,6 +287,8 @@ if ($Mode -eq 'Export') {
     try {
         $fixtureSql="create table ltft_backup_fixture(id integer primary key, value text); insert into ltft_backup_fixture values (1,'dados ficticios'); "
         foreach($table in $definition.Tables) { $fixtureSql+="create table $table(id int); " }
+        foreach($table in $definition.OptionalTables) { $fixtureSql+="create table $table(id int); " }
+        foreach($table in $definition.LargeTables) { $fixtureSql+="create table $table(id int); insert into $table values (42); " }
         foreach($sequence in $definition.Sequences) { $fixtureSql+="create sequence $sequence; " }
         $fixtureSql+="insert into $($definition.FixtureTable) values (42); select setval('$($definition.Sequences[0])',42,true)"
         [void](Invoke-DockerText @('exec',$container,'psql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',$fixtureSql) 60)

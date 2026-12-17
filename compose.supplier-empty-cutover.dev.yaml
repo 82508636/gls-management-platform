@@ -5,6 +5,7 @@ services:
   catalog-service:
     environment:
       LTFT_CATALOG_FREEZE_SUPPLIER_WRITES: "true"
+      LTFT_CATALOG_SUPPLIERS_REMOTE_ENABLED: "true"
   supplier-service:
     environment:
       LTFT_SUPPLIER_LEGACY_GUARD_ENABLED: "true"

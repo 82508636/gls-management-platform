@@ -251,6 +251,7 @@ jobs:
       - name: Exercise supplier guard and unavailable catalog
         env:
           LTFT_TEST_MIGRATED_DATA: '1'
+          LTFT_TEST_REMOTE_CARRIER: '1'
         run: node scripts/supplier-cutover-smoke.mjs
       - name: Wait for catalog recovery
         run: docker compose up -d --wait api-gateway

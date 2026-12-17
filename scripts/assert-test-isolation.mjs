@@ -41,7 +41,7 @@ export function assertTestIsolation(){
    contains('supplier-service',['SUPPLIER_DATABASE_URL=jdbc:postgresql://supplier-postgres:5432/supplier'])
    contains('api-gateway',['SUPPLIER_SERVICE_URL=http://supplier-service:8088'])
    if(process.env.LTFT_TEST_SUPPLIER_CUTOVER==='empty'){
-    contains('catalog-service',['LTFT_CATALOG_FREEZE_SUPPLIER_WRITES=true'])
+    contains('catalog-service',['LTFT_CATALOG_FREEZE_SUPPLIER_WRITES=true','LTFT_CATALOG_SUPPLIERS_REMOTE_ENABLED=true'])
     contains('supplier-service',['LTFT_SUPPLIER_LEGACY_GUARD_ENABLED=true','LTFT_SUPPLIER_LEGACY_CATALOG_URL=http://catalog-service:8085'])
    }
    if(process.env.LTFT_TEST_SUPPLIER_CUTOVER==='1'){

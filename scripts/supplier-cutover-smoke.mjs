@@ -84,6 +84,22 @@ try{
  assert.equal(catRepeated.id,cat.id,'Categoria repetida deve devolver a mesma operação')
  const list=await api('/api/suppliers/categories',200);assert(list.some(x=>x.id===cat.id),'Categoria disponível no caminho antigo')
  if(process.env.LTFT_TEST_SUPPLIER_CUTOVER==='empty'){
+  if(process.env.LTFT_TEST_REMOTE_CARRIER==='1'){
+   const supplierRequest={method:'POST',headers:{'Idempotency-Key':`carrier-${suffix}`},body:JSON.stringify({shortName:`Carrier ${suffix}`,categoryId:cat.id,carrier:true,freightForwarder:false,active:true,company:'Empresa teste',billingAddress:{country:'PT'},billingAgency:'LTFT',vatRegime:'NORMAL',shippingAddress:{country:'PT'},payment:'IMMEDIATE',authorizedAgencies:['LTFT'],language:'pt-PT'})}
+   const carrier=await api('/api/supplier-service/suppliers',201,supplierRequest)
+   const query=(service,query)=>execFileSync('docker',['exec',`gls-management-platform-test-${service}-postgres-1`,'psql','-U',service,'-d',service,'-v','ON_ERROR_STOP=1','-Atc',query],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()
+   assert.equal(query('supplier',`select count(*) from suppliers where id='${carrier.id}'`),'1')
+   assert.equal(query('catalog',`select count(*) from suppliers where id='${carrier.id}'`),'0')
+   const fee={method:'POST',headers:{'Idempotency-Key':`remote-fee-${suffix}`},body:JSON.stringify({code:`R_${suffix}`,internalName:'Taxa fornecedor novo',customerName:'Taxa fornecedor novo',feeType:'OTHER',vat:'AUTO',active:true,displayOrder:0,priceRules:[{supplierId:carrier.id,price:2,priceUnit:'EUR',calculation:'SHIPMENT',every:1,discountUnit:'EUR',vat:'AUTO'}],conditionMatch:'ALL',conditions:[],quickMenus:['SHIPMENTS','COLLECTIONS','CUSTOMER_AREA'].map(context=>({context,enabled:false,inputType:'CHECKBOX'})),customerSpecificPrice:false})}
+   await api('/api/additional-fees',201,fee)
+   console.log('PASS: catálogo valida taxa de transportadora criada apenas no novo serviço.')
+   execFileSync('docker',['stop','gls-management-platform-test-supplier-service-1'],{stdio:'ignore'})
+   try {
+    const unavailable={...fee,headers:{'Idempotency-Key':`remote-offline-${suffix}`}}
+    await api('/api/additional-fees',503,unavailable)
+    console.log('PASS: falha da transportadora bloqueia a validação de taxas sem usar dados antigos.')
+   } finally {execFileSync('docker',['compose','up','-d','--wait','supplier-service'],{cwd:root,stdio:'ignore',timeout:240000})}
+  }
   execFileSync('docker',['stop','gls-management-platform-test-catalog-service-1'],{stdio:'ignore'})
   try{
    const unavailable={method:'POST',headers:{'Idempotency-Key':`offline-${suffix}`},body:JSON.stringify({designation:`OFFLINE ${suffix}`,active:true,color:'#123456'})}
