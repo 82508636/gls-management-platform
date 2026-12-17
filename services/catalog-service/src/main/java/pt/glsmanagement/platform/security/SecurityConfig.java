@@ -57,6 +57,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/internal/legacy-supplier-reservation").hasAnyRole("ADMIN", "ACCOUNTING")
                         .requestMatchers(HttpMethod.POST, "/api/suppliers/*/ledger/invoices", "/api/suppliers/*/ledger/payments").hasAnyRole("ADMIN", "ACCOUNTING")
                         .requestMatchers(HttpMethod.GET, "/api/suppliers/*/history").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.HEAD, "/api/suppliers/*/history").hasRole("ADMIN")

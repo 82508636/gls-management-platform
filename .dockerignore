@@ -3,7 +3,16 @@
 .idea
 .vscode
 .env
+.env.*
+**/.env
+**/.env.*
 .secrets
+**/.secrets
+**/.secrets/**
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
 backend
 docs
 frontend

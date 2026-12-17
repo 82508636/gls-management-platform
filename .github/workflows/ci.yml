@@ -45,6 +45,10 @@ jobs:
         run: node --test scripts/e2e-user-cleanup.test.mjs scripts/reference-cache-e2e.test.mjs
       - name: Gateway rate limit test contract
         run: node --test scripts/rate-limit-e2e.test.mjs
+      - name: Hetzner release preflight safety tests
+        run: |
+          command -v jq >/dev/null
+          node --test scripts/hetzner-release.test.mjs
 
   notification-integration:
     runs-on: ubuntu-latest

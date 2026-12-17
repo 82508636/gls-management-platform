@@ -69,6 +69,40 @@ class OperationFilterTest {
         jdbc.execute("DROP TABLE request_operations");
         assertThat(call("{}",false,(req,res)->fail("No durable reservation")).getStatus()).isEqualTo(503);
     }
+    @Test void legacyReservationBlocksWritesAndStatusWithoutCreatingLocalReservation() throws Exception {
+        filter=new OperationFilter(ledger,(operationKey,token)->{assertThat(operationKey).isEqualTo(key);assertThat(token).isEqualTo("test");return true;});
+        var calls=new AtomicInteger(); FilterChain chain=(req,res)->calls.incrementAndGet();
+        assertThat(call("{}",false,chain).getHeader("X-Operation-State")).isEqualTo("UNKNOWN");
+        assertThat(call("{}",true,chain).getHeader("X-Operation-State")).isEqualTo("UNKNOWN");
+        assertThat(calls.get()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM request_operations",Integer.class)).isZero();
+    }
+    @Test void unavailableLegacyCatalogueFailsClosed() throws Exception {
+        filter=new OperationFilter(ledger,(operationKey,token)->{throw new IllegalStateException("unavailable");});
+        assertThat(call("{}",false,(req,res)->fail("Must never dispatch")).getStatus()).isEqualTo(503);
+        assertThat(call("{}",true,(req,res)->fail("Must never dispatch")).getHeader("X-Operation-State")).isEqualTo("UNAVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM request_operations",Integer.class)).isZero();
+    }
+    @Test void newKeysRetainLocalAtMostOnceReplay() throws Exception {
+        filter=new OperationFilter(ledger,(operationKey,token)->false);
+        var calls=new AtomicInteger();FilterChain chain=(req,res)->{calls.incrementAndGet();res.getWriter().write("ok");};
+        assertThat(call("{}",false,chain).getHeader("X-Operation-State")).isEqualTo("COMPLETE");
+        assertThat(call("{}",true,chain).getContentAsString()).isEqualTo("ok");
+        assertThat(call("{}",false,chain).getHeader("X-Operation-State")).isEqualTo("COMPLETE");
+        assertThat(calls.get()).isEqualTo(1);
+    }
+    @Test void concurrentNewRequestsWithLegacyGuardDispatchOnce() throws Exception {
+        filter=new OperationFilter(ledger,(operationKey,token)->false);
+        var calls=new AtomicInteger(); var start=new CountDownLatch(1);
+        FilterChain chain=(req,res)->{calls.incrementAndGet();res.getWriter().write("ok");};
+        try(var pool=Executors.newFixedThreadPool(8)) {
+            List<Callable<Integer>> tasks=new ArrayList<>();
+            for(int i=0;i<8;i++)tasks.add(()->{authenticate("admin","ROLE_ADMIN");try{start.await();return call("{}",false,chain).getStatus();}finally{SecurityContextHolder.clearContext();}});
+            var futures=tasks.stream().map(pool::submit).toList();start.countDown();
+            for(var future:futures)assertThat(future.get()).isIn(200,202);
+        }
+        assertThat(calls.get()).isEqualTo(1);
+    }
     @Test void concurrentReservationHasOneWinner() throws Exception {
         try(var pool=Executors.newFixedThreadPool(8)) {
             List<Callable<Boolean>> tasks=new ArrayList<>();
@@ -84,5 +118,33 @@ class OperationFilterTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM request_operations",Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT response_body FROM request_operations",byte[].class)).isNull();
         assertThat(call("{}",false,(req,res)->fail("Never reuse keys")).getStatus()).isEqualTo(409);
+    }
+    @Test void oldCompletedAndPendingReservationsBehaveTheSameAsPermanentTombstones() throws Exception {
+        var calls = new AtomicInteger();
+        FilterChain create = (req,res) -> { calls.incrementAndGet(); res.getWriter().write("private"); };
+        call("{}", false, create);
+        for (String oldState : List.of("COMPLETE", "PENDING", "UNKNOWN", "EXPIRED")) {
+            jdbc.update("UPDATE request_operations SET state=?,created_at=?", oldState,
+                    java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(90000)));
+            var before = call("{}", true, create);
+            var conflictBefore = call("{\"changed\":true}", false, create);
+            authenticate("admin", "ROLE_OPERATOR");
+            var deniedBefore = call("{}", true, create);
+            authenticate("admin", "ROLE_ADMIN");
+            jdbc.update("UPDATE request_operations SET state='EXPIRED',response_status=NULL,content_type=NULL,location=NULL,response_body=NULL");
+            var after = call("{}", true, create);
+            var conflictAfter = call("{\"changed\":true}", false, create);
+            authenticate("admin", "ROLE_OPERATOR");
+            var deniedAfter = call("{}", true, create);
+            authenticate("admin", "ROLE_ADMIN");
+            assertThat(before.getStatus()).isEqualTo(409);
+            assertThat(after.getStatus()).isEqualTo(before.getStatus());
+            assertThat(after.getHeader("X-Operation-State")).isEqualTo(before.getHeader("X-Operation-State"));
+            assertThat(conflictAfter.getStatus()).isEqualTo(conflictBefore.getStatus());
+            assertThat(conflictAfter.getHeader("X-Operation-State")).isEqualTo("CONFLICT");
+            assertThat(deniedAfter.getStatus()).isEqualTo(deniedBefore.getStatus()).isEqualTo(403);
+            assertThat(call("{}", false, create).getHeader("X-Operation-State")).isEqualTo("UNKNOWN");
+        }
+        assertThat(calls.get()).isEqualTo(1);
     }
 }

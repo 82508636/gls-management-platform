@@ -37,6 +37,9 @@ O perfil de desenvolvimento conserva os dados entre reinícios. Para parar sem a
 Para ativar a fila RabbitMQ e capturar e-mails de teste no Mailpit, consulte
 [notificações locais](docs/NOTIFICATIONS_LOCAL.md). O Mailpit não envia e-mails reais.
 
+Para a preparação manual de imagens destinadas à Hetzner e os passos ainda em
+falta antes de instalar em produção, consulte [preparação para a cloud](docs/CLOUD_HETZNER.md).
+
 ### Consumo local de recursos
 
 O Identity só fica saudável depois de validar um token da conta técnica JML e

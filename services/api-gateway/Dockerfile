@@ -1,14 +1,17 @@
 FROM maven:3.9.11-eclipse-temurin-21 AS build
 WORKDIR /workspace
 COPY pom.xml pom.xml
-RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -N -f pom.xml -DskipTests install
 COPY libs/platform-observability/pom.xml libs/platform-observability/pom.xml
 COPY libs/platform-observability/src libs/platform-observability/src
-RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f libs/platform-observability/pom.xml -DskipTests install
 COPY services/api-gateway/pom.xml services/api-gateway/pom.xml
-RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f services/api-gateway/pom.xml -DskipTests dependency:go-offline
 COPY services/api-gateway/src services/api-gateway/src
-RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -q -f services/api-gateway/pom.xml -DskipTests package
+ARG MAVEN_OPTS="-Xmx256m -XX:ActiveProcessorCount=2"
+# Local SNAPSHOTs live in the cache mount, which may be empty even when an
+# earlier Docker layer was cached. Install them in the same RUN as the build.
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
+    mvn -q -N -f pom.xml -DskipTests install && \
+    mvn -q -f libs/platform-observability/pom.xml -DskipTests install && \
+    mvn -q -f services/api-gateway/pom.xml -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

@@ -18,10 +18,10 @@ async function renewAdmin(){const env=config.services.keycloak.environment;const
 async function admin(path,init={}){const run=()=>fetch(kc+'/admin/realms/ltft'+path,{...init,headers:{Authorization:`Bearer ${adminToken}`,'Content-Type':'application/json'},signal:AbortSignal.timeout(60000)});let r=await run();if(r.status===401){await renewAdmin();r=await run()}assert.ok(r.ok,`Admin status ${r.status}`);return r}
 async function call(path,method='GET',body,expected=200){
  const headers={Authorization:access,'Content-Type':'application/json',...(method==='GET'?{}:{'Idempotency-Key':randomUUID()})},payload=body===undefined?undefined:JSON.stringify(body)
- let r=await fetch(api+path,{method,headers,body:payload,signal:AbortSignal.timeout(60000)})
+ let r=await fetch(api+path,{method,headers,body:payload,signal:AbortSignal.timeout(120000)})
  if(r.status===504&&headers['Idempotency-Key']){
   const deadline=Date.now()+90000
-  do{await new Promise(resolve=>setTimeout(resolve,2000));r=await fetch(api+path,{method,headers:{...headers,'Idempotency-Status':'true'},body:payload,signal:AbortSignal.timeout(60000)})}while((r.status===202||r.status===504)&&Date.now()<deadline)
+  do{await new Promise(resolve=>setTimeout(resolve,2000));r=await fetch(api+path,{method,headers:{...headers,'Idempotency-Status':'true'},body:payload,signal:AbortSignal.timeout(120000)})}while((r.status===202||r.status===504)&&Date.now()<deadline)
   if(r.status===expected)console.log(`PASS: resultado de ${method} ${path} recuperado após timeout sem nova gravação`)
  }
  assert.equal(r.status,expected,`${method} ${path}`);return r.status===204?null:r.json()
@@ -30,7 +30,7 @@ function sql(service,query){return execFileSync('docker',[...compose,'exec','-T'
 try{
  await renewAdmin();const user=await admin('/users',{method:'POST',body:JSON.stringify({username,enabled:true,emailVerified:true,email:username+'@example.test',firstName:'US08',lastName:'Test',credentials:[{type:'password',value:password,temporary:false}]})});userId=user.headers.get('location').split('/').pop()
  const role=await(await admin('/roles/ADMIN')).json();await admin(`/users/${userId}/role-mappings/realm`,{method:'POST',body:JSON.stringify([role])})
- browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});page=await browser.newPage();page.setDefaultTimeout(60000)
+ browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});page=await browser.newPage();page.setDefaultTimeout(120000)
  page.on('requestfailed',r=>console.error('Pedido de teste falhou:',new URL(r.url()).pathname,r.failure()?.errorText))
  page.on('console',m=>{if(m.type()==='error')console.error('Erro do navegador:',m.text().replace(/Bearer\s+\S+/g,'Bearer [redacted]').slice(0,500))})
  // CDP may omit postData for fetch(Request) streaming uploads. Capture the actual
@@ -45,6 +45,18 @@ try{
  page.on('request',r=>{if(r.url().startsWith(api)&&r.headers().authorization)access=r.headers().authorization})
  await page.goto(app+'/clientes');await page.getByRole('button',{name:'Login',exact:true}).click();await page.locator('input[name="username"]').fill(username);await page.locator('input[name="password"]').fill(password);await page.getByRole('button',{name:/Sign In|Entrar|Iniciar sessão/i}).click();await page.getByRole('heading',{name:'Clientes',exact:true}).waitFor()
  assert.ok(access);console.log('PASS real SSO')
+ // Keep the authenticated browser context and its real session, but stop the
+ // clients page's background recovery requests while test fixtures are set up.
+ // The real application is loaded again below for the shipment UI workflow.
+ await page.goto('about:blank')
+ if(['1','empty'].includes(process.env.LTFT_TEST_SUPPLIER_CUTOVER)){
+  // Exercise both gateway aliases; stale gateway images lacking the explicit
+  // service route must fail rather than producing a misleading cutover pass.
+  const carriers=await call('/supplier-service/carriers')
+  const legacyCarriers=await call('/operational-services/carriers')
+  assert.deepEqual(carriers,legacyCarriers,'As rotas de transportadores devem usar o mesmo serviço')
+  console.log('PASS cutover: rotas explícita e legada de transportadores')
+ }
  const first='5'+String(randomInt(1000000,10000000)),sum=[...first].reduce((n,c,i)=>n+Number(c)*(9-i),0),check=11-sum%11,vat=first+(check>=10?0:check)
  customer=await call('/customers','POST',{shippingName:name,agency:'LTFT',address:'US08 test address',postalCode:'4620-675',locality:'Lousada',country:'PT',billingCountry:'PT',vatNumber:vat,customerType:'COMPANY',currency:'EUR'},201)
  await call(`/customers/${customer.id}/status`,'PATCH',{active:true})
@@ -58,6 +70,11 @@ try{
  await call(`/pricing/customers/${customer.id}/plan`,'PUT',{planId:plan.id,revision:0})
  await call(`/pricing/plans/${plan.id}/service-prices/${service.groupId}`,'PUT',{revision:0,rows:[{weight:5,prices:{[service.id]:1}},{weight:10,prices:{[service.id]:2.06}}],extraPrices:{},extraStepKg:1})
  fee=await call('/additional-fees','POST',{code,internalName:name,customerName:'Taxa US08',feeType:'FUEL',vat:'AUTO',active:true,displayOrder:0,priceRules:[{serviceId:null,supplier:null,billingZoneId:null,price:7,priceUnit:'PERCENT',calculation:'SHIPMENT',every:1,discountUnit:'EUR',vat:'AUTO'}],conditionMatch:'ALL',conditions:[],quickMenus:['SHIPMENTS','COLLECTIONS','CUSTOMER_AREA'].map(context=>({context,enabled:false,inputType:'CHECKBOX',info:''})),customerSpecificPrice:false},201)
+ if(process.env.LTFT_TEST_SUPPLIER_CUTOVER==='1'){
+  assert.equal(sql('pricing',`select count(*) from additional_fees where id='${fee.id}' and code='${code.toUpperCase()}'`),'1','Taxa do envio na base de preços')
+  assert.equal(sql('catalog',`select count(*) from additional_fees where id='${fee.id}'`),'0','Taxa não é gravada no catálogo')
+  console.log('PASS cutover: taxa do envio pertence apenas à base de preços')
+ }
  await call(`/pricing/plans/${plan.id}/fee`,'PUT',{feeId:fee.id,validFrom:day,validTo:day,revision:0})
  const input={customerId:customer.id,routeCode:service.code,country:'PT',postalCode:'4620-675',shipmentDate:day,actualWeightKg:6,parcelCount:1}
  const quote=await call(`/pricing/customers/${customer.id}/quote`,'POST',input)
@@ -127,7 +144,7 @@ try{
  await page.getByRole('region',{name:'Dados operacionais guardados'}).getByText('Portagem US10',{exact:true}).waitFor()
  await page.getByRole('region',{name:'Dados operacionais guardados'}).getByText('teste@example.test',{exact:true}).waitFor()
  console.log('PASS US18: recolha, destino, serviço, preço e dados mantidos após atualização da página')
- console.log('NÃO EXECUTADO US18: emissão de guias/etiquetas e envio de notificações ainda não implementados')
+ console.log('NÃO EXECUTADO US18: emissão de guias/etiquetas e processamento ou entrega de notificações não fazem parte deste ensaio')
  await call(`/pricing/plans/${plan.id}/service-prices/${service.groupId}`,'PUT',{revision:1,rows:[{weight:10,prices:{[service.id]:4}}],extraPrices:{},extraStepKg:1})
  const rejected=await call('/shipments','POST',request,400);assert.match(rejected.message,/preço foi alterado/)
  assert.equal(sql('shipment',`select count(*) from shipments where customer_id='${customer.id}'`),'1')

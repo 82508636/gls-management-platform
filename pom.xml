@@ -63,5 +63,6 @@
     <module>services/supplier-service</module>
     <module>services/pricing-service</module>
     <module>services/shipment-service</module>
+    <module>services/carrier-integration-service</module>
   </modules>
 </project>

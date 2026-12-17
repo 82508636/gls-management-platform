@@ -1,0 +1,59 @@
+# Optional LOCAL preparation only. Combine with compose.yaml and compose.dev.yaml.
+# This creates a separate persistent database and initializes its schema; it does
+# not switch the gateway or enable the pricing service's own fee implementation.
+# Never combine with compose.test.yaml or use this as a production configuration.
+services:
+  supplier-postgres:
+    profiles: [supplier-preparation]
+    image: postgres:16-alpine
+    cpus: "${DEV_POSTGRES_CPUS:-0.20}"
+    mem_limit: "${DEV_POSTGRES_MEMORY:-192m}"
+    mem_reservation: "${DEV_POSTGRES_MEMORY_RESERVATION:-96m}"
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=30", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=32MB"]
+    environment:
+      POSTGRES_DB: ${SUPPLIER_POSTGRES_DB:-supplier}
+      POSTGRES_USER: ${SUPPLIER_POSTGRES_USER:-supplier}
+      POSTGRES_PASSWORD: ${SUPPLIER_POSTGRES_PASSWORD:?Configure uma password local exclusiva para fornecedores}
+    volumes:
+      - supplier-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  supplier-service:
+    profiles: [supplier-preparation]
+    build:
+      context: .
+      dockerfile: services/supplier-service/Dockerfile
+    cpus: "${DEV_SUPPLIER_CPUS:-1.0}"
+    mem_limit: "${DEV_SERVICE_MEMORY:-448m}"
+    mem_reservation: "${DEV_SERVICE_MEMORY_RESERVATION:-256m}"
+    environment:
+      JAVA_TOOL_OPTIONS: "${DEV_JAVA_TOOL_OPTIONS:--Xms64m -Xmx224m -Xss512k -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
+      SUPPLIER_DATABASE_URL: jdbc:postgresql://supplier-postgres:5432/${SUPPLIER_POSTGRES_DB:-supplier}
+      SUPPLIER_DATABASE_USERNAME: ${SUPPLIER_POSTGRES_USER:-supplier}
+      SUPPLIER_DATABASE_PASSWORD: ${SUPPLIER_POSTGRES_PASSWORD:?Configure uma password local exclusiva para fornecedores}
+      OIDC_ISSUER_URI: http://localhost:8180/realms/ltft
+      OIDC_JWK_SET_URI: http://keycloak:8080/realms/ltft/protocol/openid-connect/certs
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      IDENTITY_SERVICE_URL: http://identity-service:8084
+      CUSTOMER_SERVICE_URL: http://customer-service:8082
+      SUPPLIER_SERVICE_PORT: 8088
+    depends_on:
+      supplier-postgres:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8088; printf 'GET /actuator/health HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\\\"status\\\":\\\"UP\\\"' <&3\""]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: "${DEV_SUPPLIER_HEALTH_START_PERIOD:-360s}"
+
+volumes:
+  supplier-postgres-data:

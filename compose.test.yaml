@@ -8,6 +8,10 @@ x-test-postgres: &test-postgres
 x-test-spring-service: &test-spring-service
   cpus: "${TEST_SERVICE_CPUS:-0.75}"
   mem_limit: "${TEST_SERVICE_MEMORY:-384m}"
+  # Slow laptops can take several minutes to initialise Spring and Flyway.
+  # This extends only startup tolerance; the real health check still gates tests.
+  healthcheck:
+    start_period: "${TEST_SERVICE_HEALTH_START_PERIOD:-360s}"
   environment:
     JAVA_TOOL_OPTIONS: "${TEST_JAVA_TOOL_OPTIONS:--Xms48m -Xmx176m -Xss512k -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
 
@@ -58,7 +62,7 @@ services:
     cpus: "${TEST_KEYCLOAK_CPUS:-1.00}"
     mem_limit: "${TEST_KEYCLOAK_MEMORY:-640m}"
     healthcheck:
-      start_period: 240s
+      start_period: "${TEST_KEYCLOAK_HEALTH_START_PERIOD:-360s}"
     environment:
       JAVA_OPTS_KC_HEAP: "${TEST_KEYCLOAK_JAVA_OPTS:--Xms64m -Xmx320m}"
     ports: ["127.0.0.1:8180:8080"]
@@ -83,11 +87,15 @@ services:
   api-gateway:
     cpus: "${TEST_GATEWAY_CPUS:-0.75}"
     mem_limit: "${TEST_GATEWAY_MEMORY:-384m}"
+    healthcheck:
+      start_period: "${TEST_SERVICE_HEALTH_START_PERIOD:-360s}"
     environment:
       JAVA_TOOL_OPTIONS: "${TEST_GATEWAY_JAVA_TOOL_OPTIONS:--Xms48m -Xmx176m -Xss512k -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=48m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1}"
-      GATEWAY_IDENTITY_TIMEOUT: "${TEST_GATEWAY_IDENTITY_TIMEOUT:-8s}"
-      GATEWAY_CIRCUIT_BREAKER_TIMEOUT: "${TEST_GATEWAY_CIRCUIT_BREAKER_TIMEOUT:-18s}"
-      GATEWAY_RESPONSE_TIMEOUT: "${TEST_GATEWAY_RESPONSE_TIMEOUT:-20s}"
+      # Slow hosts can take over 8s for a valid identity decision. Keep the
+      # fail-closed check, with more time exclusively in the isolated topology.
+      GATEWAY_IDENTITY_TIMEOUT: "${TEST_GATEWAY_IDENTITY_TIMEOUT:-30s}"
+      GATEWAY_CIRCUIT_BREAKER_TIMEOUT: "${TEST_GATEWAY_CIRCUIT_BREAKER_TIMEOUT:-45s}"
+      GATEWAY_RESPONSE_TIMEOUT: "${TEST_GATEWAY_RESPONSE_TIMEOUT:-50s}"
     ports: ["127.0.0.1:8090:8090"]
 
 volumes:

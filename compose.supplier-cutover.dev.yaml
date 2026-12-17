@@ -1,0 +1,21 @@
+# HIGH-IMPACT opt-in LOCAL traffic switch; never use with the test overlay.
+# DO NOT include until a complete offline migration, reconciliation, recovery
+# procedure and isolated end-to-end tests have all been validated. This file
+# changes both reads and writes; removing it after new writes is NOT a rollback.
+# Combine only with compose.yaml, compose.dev.yaml and compose.supplier.dev.yaml,
+# and explicitly enable the supplier-preparation profile.
+services:
+  api-gateway:
+    environment:
+      SUPPLIER_SERVICE_URL: http://supplier-service:8088
+      ADDITIONAL_FEES_SERVICE_URL: http://pricing-service:8086
+    depends_on:
+      supplier-service:
+        condition: service_healthy
+  pricing-service:
+    environment:
+      SUPPLIER_SERVICE_URL: http://supplier-service:8088
+      LTFT_PRICING_OWN_FEES_ENABLED: "true"
+    depends_on:
+      supplier-service:
+        condition: service_healthy

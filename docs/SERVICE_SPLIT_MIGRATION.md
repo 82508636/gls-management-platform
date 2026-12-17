@@ -25,10 +25,13 @@ As tabelas de idempotência `request_operations` não podem ser transferidas sem
 antes analisar o âmbito, as operações ainda em curso, o tempo de retenção e
 eventuais conflitos de chaves. Manter o serviço de origem como referência até
 definir e testar uma estratégia de corte e reconciliação.
-O migrador bloqueia a cópia se a origem tiver quaisquer entradas neste livro,
-incluindo entradas antigas: os caminhos são guardados apenas como resumos
-irreversíveis e, portanto, não é seguro separar os pedidos por domínio. Não
-apagar estas entradas para contornar o bloqueio.
+Por defeito, o migrador bloqueia a cópia se a origem tiver quaisquer entradas
+neste livro. Existe agora uma opção explícita para preservar reservas antigas
+sem copiar respostas: recusa janelas de repetição ainda ativas, colisões e
+relógios inconsistentes. Essa opção duplica metadados pseudonimizados, não dados
+anónimos, e exige também confirmar a sincronização dos relógios dos serviços.
+O resultado dos testes isolados não autoriza por si só o corte. Não apagar as
+entradas antigas para contornar bloqueios.
 
 O protótipo `SupplierAndFeeMigrator` exige destinos separados, confirmação
 explícita de paragem de escritas, bases de destino sem dados reais e permissões
@@ -85,6 +88,59 @@ Os ensaios reproduzíveis estão em `scripts/supplier-migration-isolated.mjs`,
 `scripts/supplier-migration-failure-isolated.mjs` e
 `scripts/supplier-cutover-smoke.mjs`; usam apenas o projeto de testes verificado.
 Não utilizar estes resultados como autorização para migrar a base de trabalho.
+
+## Nova verificação isolada de 2026-11-27
+
+- A cópia de segurança da origem fictícia foi restaurada noutra base temporária;
+  as contagens e o conteúdo de um anexo coincidiram. Não foi testada uma cópia
+  da base de trabalho.
+- A migração e a reconciliação por tabela passaram; a origem foi preservada,
+  uma repetição foi recusada e a existência de entradas no registo de
+  idempotência bloqueou a cópia antes de alterar o destino.
+- Após a migração, foram consultados um fornecedor e o seu documento; um
+  pagamento parcial repetido com a mesma chave não gerou duplicado e o saldo
+  ficou correto. A criação idempotente de categoria e taxa e o isolamento das
+  escritas nas bases de fornecedores e preços também passaram.
+- Uma falha de esquema das taxas confirmou novamente a possibilidade de
+  fornecedores já confirmados e taxas revertidas. Os triggers permaneceram
+  ativos e a origem intacta; este resultado impede o corte automático.
+- Passaram 23 testes de configuração do gateway, regras e permissões de
+  fornecedores. Os testes de configuração incluem a nova rota explícita de
+  transportadores; o ensaio Docker utilizou a imagem de gateway já existente,
+  pelo que essa alteração ainda não foi validada numa imagem reconstruída.
+- O circuito completo de envio não foi repetido nesta topologia de corte.
+  A validação posterior referida em `ENVIO_VALIDACAO_2026-11-17.md` não deve
+  ser interpretada como prova do corte de fornecedores.
+
+Estes resultados não resolvem a transferência segura do registo de
+idempotência, não comprovam a reconciliação da base de trabalho e não autorizam
+alterar o encaminhamento real. Os testes passaram em dados fictícios isolados.
+
+## Verificação de 2026-12-02
+
+- As imagens de teste corrigidas do gateway e do supplier-service foram
+  reconstruídas com sucesso. A rota explícita e a rota antiga de transportadores
+  foram exercitadas na topologia de corte isolada.
+- A migração opt-in com reservas antigas passou em bases temporárias: recusou
+  colisões e janelas ativas, preservou as reservas já existentes em preços e
+  copiou reservas sem corpos de resposta. A falha entre commits e a retoma
+  idempotente foram também exercitadas com dados fictícios.
+- O circuito de envio no frontend passou com a topologia separada, incluindo
+  cálculo, gravação, consulta, atualização da página, edição e concorrência.
+  A emissão de guias/etiquetas e a entrega de notificações não foram testadas.
+- Os primeiros ensaios autenticados sofreram respostas 503/504 devido a prazos
+  ultrapassados: foi observado um pedido de identidade com 9,3 s e uma consulta
+  de fornecedores com 22,6 s. Os prazos foram aumentados **apenas nos testes**;
+  estes resultados não demonstram desempenho aceitável em produção.
+- Foram criadas cópias locais encriptadas de catálogo e preços e restauradas em
+  PostgreSQL temporário sem rede; contagens, hashes e sequências relevantes
+  coincidiram com as origens. As cópias dependem da conta Windows e não
+  substituem cópias externas nem uma estratégia de recuperação após falha do PC.
+
+Os dados de trabalho não foram migrados. Antes de alterar o encaminhamento,
+continuam a ser necessárias a reconciliação das cópias atuais dos dados reais,
+uma janela de manutenção e uma estratégia de reversão que contemple escritas
+efetuadas depois do corte.
 
 ## Dependências que impedem uma simples cópia
 

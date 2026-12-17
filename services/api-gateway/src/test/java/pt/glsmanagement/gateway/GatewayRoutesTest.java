@@ -33,7 +33,7 @@ class GatewayRoutesTest {
                 "customer-service-explicit", "shipment-service-explicit", "pickup-service-explicit",
                 "workforce-service-explicit", "identity-service-explicit", "catalog-service-explicit",
                 "pricing-service-explicit", "catalog-domain",
-                "supplier-service-explicit", "supplier-service-catalog-alias", "supplier-service-legacy",
+                "supplier-service-explicit", "supplier-service-carriers-explicit", "supplier-service-catalog-alias", "supplier-service-legacy",
                 "fee-service-catalog-alias", "fee-service-legacy",
                 "shipment-customer-services",
                 "shipment-service",
@@ -76,6 +76,31 @@ class GatewayRoutesTest {
         var supplier = routes.get("supplier-service-catalog-alias");
         assertThat(supplier.getOrder()).isLessThan(routes.get("catalog-service-explicit").getOrder());
         assertThat(supplier.getUri()).isEqualTo(routes.get("catalog-service").getUri());
+        for (String id : java.util.List.of("supplier-service-explicit", "supplier-service-carriers-explicit",
+                "supplier-service-catalog-alias", "supplier-service-legacy")) {
+            assertThat(routes.get(id).getUri()).isEqualTo(routes.get("catalog-service").getUri());
+        }
+    }
+
+    @Test
+    void explicitCarrierAliasRewritesToAControllerAvailableOnBothSidesOfTheCutover() {
+        var route = routeDefinitionLocator.getRouteDefinitions()
+                .filter(r -> r.getId().equals("supplier-service-carriers-explicit"))
+                .single().block();
+        assertThat(route).isNotNull();
+        assertThat(route.getPredicates()).anySatisfy(predicate -> {
+            assertThat(predicate.getName()).isEqualTo("Path");
+            assertThat(predicate.getArgs().values()).contains("/api/supplier-service/carriers/**");
+        });
+        var rewrite = route.getFilters().stream()
+                .filter(filter -> filter.getName().equals("RewritePath")).findFirst().orElseThrow();
+        var args = rewrite.getArgs();
+        var regex = args.get("_genkey_0");
+        var replacement = args.get("_genkey_1");
+        assertThat("/api/supplier-service/carriers".replaceAll(regex, replacement))
+                .isEqualTo("/api/operational-services/carriers");
+        assertThat("/api/supplier-service/carriers/123".replaceAll(regex, replacement))
+                .isEqualTo("/api/operational-services/carriers/123");
     }
 
     @Test

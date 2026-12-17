@@ -17,8 +17,10 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class OperationFilter extends OncePerRequestFilter {
     private static final int LIMIT = 2 * 1024 * 1024;
     private final OperationLedger ledger;
+    private final LegacyReservationGuard legacyGuard;
     private final AtomicLong nextPurge = new AtomicLong();
-    public OperationFilter(OperationLedger ledger) { this.ledger = ledger; }
+    public OperationFilter(OperationLedger ledger) { this(ledger, null); }
+    public OperationFilter(OperationLedger ledger, LegacyReservationGuard legacyGuard) { this.ledger = ledger; this.legacyGuard = legacyGuard; }
 
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws IOException, ServletException {
@@ -30,6 +32,15 @@ public final class OperationFilter extends OncePerRequestFilter {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (!(auth instanceof JwtAuthenticationToken jwt) || !auth.isAuthenticated()) {
             message(response, 401, "DENIED", "É necessário iniciar sessão."); return;
+        }
+        if (legacyGuard != null) {
+            try {
+                if (legacyGuard.exists(key, jwt.getToken().getTokenValue())) {
+                    message(response, 409, "UNKNOWN", "Operação antiga por confirmar. Consulte a lista antes de efetuar outra operação."); return;
+                }
+            } catch (RuntimeException unavailable) {
+                message(response, 503, "UNAVAILABLE", "Não foi possível confirmar a operação antiga. A gravação está bloqueada."); return;
+            }
         }
         boolean multipart = request.getContentType() != null && request.getContentType().startsWith("multipart/form-data");
         byte[] body = multipart ? new byte[0] : request.getInputStream().readNBytes(LIMIT + 1);

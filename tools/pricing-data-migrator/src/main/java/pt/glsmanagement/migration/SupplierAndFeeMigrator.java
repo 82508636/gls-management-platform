@@ -19,37 +19,67 @@ public final class SupplierAndFeeMigrator {
 
     public static void main(String[] args) throws Exception {
         Map<String, String> env = System.getenv();
-        if (!"true".equals(env.get("LTFT_SOURCE_WRITES_STOPPED")))
-            throw new IllegalStateException("Stop source writes and set LTFT_SOURCE_WRITES_STOPPED=true before migration.");
+        if (!"true".equals(env.get("LTFT_SOURCE_WRITES_STOPPED"))
+                || !"true".equals(env.get("LTFT_DESTINATION_WRITES_STOPPED")))
+            throw new IllegalStateException("Stop source and destination writes before migration.");
         String sourceUrl = required(env, "LTFT_SOURCE_JDBC_URL");
         String supplierUrl = required(env, "LTFT_SUPPLIER_JDBC_URL");
         String pricingUrl = required(env, "LTFT_PRICING_JDBC_URL");
+        String ledgerMode = env.getOrDefault("LTFT_LEGACY_LEDGER_TRANSFER", "");
+        if (!ledgerMode.isEmpty() && !"EXPIRED_RESERVATIONS".equals(ledgerMode))
+            throw new IllegalArgumentException("Unsupported legacy ledger transfer mode.");
+        boolean copyLedger = "EXPIRED_RESERVATIONS".equals(ledgerMode);
+        if (copyLedger && (!"true".equals(env.get("LTFT_ACK_PSEUDONYMIZED_LEDGER"))
+                || !"true".equals(env.get("LTFT_ACK_SERVICE_CLOCKS_SYNCED"))))
+            throw new IllegalArgumentException("Legacy reservations contain pseudonymized metadata and require verified service clock synchronization; explicit acknowledgements are required.");
         if (sourceUrl.equals(supplierUrl) || sourceUrl.equals(pricingUrl) || supplierUrl.equals(pricingUrl))
             throw new IllegalArgumentException("Source, supplier and pricing databases must be distinct.");
         try (Connection source = connect(env, "LTFT_SOURCE");
              Connection supplier = connect(env, "LTFT_SUPPLIER");
              Connection pricing = connect(env, "LTFT_PRICING")) {
             verifyDistinctDatabases(source, supplier, pricing);
-            source.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
-            source.setAutoCommit(false);
+            if (copyLedger) LegacyOperationLedgerMigrator.verifyClocks(source, supplier, pricing);
+            for (Connection db : List.of(source, supplier, pricing)) {
+                // All source tables are locked before the first data query.
+                // READ COMMITTED avoids a stale snapshot taken while waiting
+                // for a concurrent writer to release one of those locks.
+                db.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+                db.setAutoCommit(false);
+                execute(db, "SET LOCAL lock_timeout = '5s'");
+            }
             // Prevent new table writes until both copies finish. The separate
             // maintenance-window check is still required: sequence nextval and
             // application traffic are not stopped by these table locks.
-            execute(source, "SET LOCAL lock_timeout = '5s'");
             for (String table : SUPPLIER_TABLES) execute(source, "LOCK TABLE " + table + " IN SHARE MODE");
             execute(source, "LOCK TABLE additional_fees IN SHARE MODE");
-            // Request fingerprints are irreversible hashes and cannot be safely
-            // partitioned by domain. Until there is a verified transfer policy,
-            // copying business rows alone could re-execute an earlier request.
+            // Never migrate business data without preserving every reservation.
+            // With explicit opt-in, only expired replay windows can be copied as
+            // permanent tombstones; no prior response bodies leave the catalogue.
             execute(source, "LOCK TABLE request_operations IN SHARE MODE");
-            if (count(source, "request_operations") != 0)
+            if (!copyLedger && count(source, "request_operations") != 0)
                 throw new SQLException("Source idempotency ledger is not empty; migration blocked until its records can be transferred safely.");
+            if (copyLedger) LegacyOperationLedgerMigrator.verifySource(source);
+            // Hold both ledger locks and check both destinations before the
+            // first business commit: known conflicts must never create a
+            // preventable partial migration.
+            LegacyOperationLedgerMigrator.lockTarget(supplier);
+            LegacyOperationLedgerMigrator.lockTarget(pricing);
+            // The new supplier service must not have previously handled writes;
+            // a partial copy is handled by the dedicated recovery procedure.
+            if (count(supplier, "request_operations") != 0)
+                throw new SQLException("Supplier destination idempotency ledger is not empty; migration blocked.");
+            if (copyLedger) {
+                LegacyOperationLedgerMigrator.verifyNoCollisions(source, supplier);
+                LegacyOperationLedgerMigrator.verifyNoCollisions(source, pricing);
+            }
+            // Pricing can legitimately contain unrelated operations; they are
+            // preserved and never overwritten, even when no merge is requested.
             if (count(pricing, "additional_fees") != 0)
                 throw new SQLException("Fee target must be empty; supplier copy was not started.");
             // Separate transactions are deliberate: never imply distributed atomicity.
-            migrateSuppliers(source, supplier);
+            migrateSuppliers(source, supplier, copyLedger);
             try {
-                migrateFees(source, pricing);
+                migrateFees(source, pricing, copyLedger);
             } catch (SQLException failure) {
                 throw new SQLException("Supplier copy may be committed but fee copy failed; do not switch traffic. Reconcile both targets before retrying.", failure);
             }
@@ -58,10 +88,11 @@ public final class SupplierAndFeeMigrator {
         }
     }
 
-    static void migrateSuppliers(Connection source, Connection target) throws SQLException {
+    static void migrateSuppliers(Connection source, Connection target, boolean copyLedger) throws SQLException {
         target.setAutoCommit(false);
         try {
             lock(target, 59110801L);
+            if (copyLedger) LegacyOperationLedgerMigrator.copy(source, target);
             for (String table : SUPPLIER_TABLES) if (!table.equals("supplier_categories") && count(target, table) != 0)
                 throw new SQLException("Supplier target must be empty: " + table);
             // The destination Flyway schema creates default categories with fresh IDs.
@@ -89,9 +120,14 @@ public final class SupplierAndFeeMigrator {
     }
 
     static void migrateFees(Connection source, Connection target) throws SQLException {
+        migrateFees(source, target, false);
+    }
+
+    static void migrateFees(Connection source, Connection target, boolean copyLedger) throws SQLException {
         target.setAutoCommit(false);
         try {
             lock(target, 59110802L);
+            if (copyLedger) LegacyOperationLedgerMigrator.copy(source, target);
             if (count(target, "additional_fees") != 0) throw new SQLException("Fee target must be empty.");
             copyAndVerify(source, target, "additional_fees");
             target.commit();

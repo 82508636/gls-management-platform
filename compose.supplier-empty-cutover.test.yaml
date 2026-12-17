@@ -1,0 +1,18 @@
+# Disposable test topology: supplier-only cutover, fees remain in catalog.
+services:
+  catalog-service:
+    environment:
+      LTFT_CATALOG_FREEZE_SUPPLIER_WRITES: "true"
+  supplier-service:
+    environment:
+      LTFT_SUPPLIER_LEGACY_GUARD_ENABLED: "true"
+      LTFT_SUPPLIER_LEGACY_CATALOG_URL: http://catalog-service:8085
+    depends_on:
+      catalog-service:
+        condition: service_healthy
+  api-gateway:
+    environment:
+      SUPPLIER_SERVICE_URL: http://supplier-service:8088
+    depends_on:
+      supplier-service:
+        condition: service_healthy

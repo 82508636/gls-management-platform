@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: carrier-integration-service
+  datasource:
+    url: ${CARRIER_DATABASE_URL}
+    username: ${CARRIER_DATABASE_USERNAME}
+    password: ${CARRIER_DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+  flyway:
+    enabled: true
+server:
+  port: ${CARRIER_SERVICE_PORT:8090}
+  error:
+    include-message: never
+    include-stacktrace: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

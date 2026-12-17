@@ -1,0 +1,7 @@
+# Use only with compose.carrier.dev.yaml and a dedicated Compose project name.
+# Replaces the development database volume with disposable in-memory storage.
+services:
+  carrier-postgres:
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql/data

@@ -1,5 +1,6 @@
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
+import {assertTestTopology} from './test-isolation-topology.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const project='gls-management-platform-test'
@@ -27,7 +28,10 @@ export function assertTestIsolation(){
    }
   }
   for(const service of ['pickup-service','customer-service','workforce-service','identity-service','catalog-service','pricing-service','shipment-service'])checkNetworks(inspect(service),service)
-  if(process.env.LTFT_TEST_SUPPLIER_CUTOVER==='1'){
+  // Always detect a cutover topology, even if a caller forgot to opt in. Some
+  // integration-test cleanup depends on the fee owner and must fail closed.
+  assertTestTopology({gatewayEnv:inspect('api-gateway').Config?.Env??[],pricingEnv:inspect('pricing-service').Config?.Env??[],requestedCutover:process.env.LTFT_TEST_SUPPLIER_CUTOVER})
+  if(['1','empty'].includes(process.env.LTFT_TEST_SUPPLIER_CUTOVER)){
    const supplierDb=inspect('supplier-postgres'), destination='/var/lib/postgresql/data'
    const tmpfs=Object.prototype.hasOwnProperty.call(supplierDb.HostConfig?.Tmpfs??{},destination)||supplierDb.HostConfig?.Mounts?.some(m=>m.Target===destination&&m.Type==='tmpfs')
    if(!tmpfs||supplierDb.Mounts?.some(m=>m.Destination===destination&&m.Type!=='tmpfs'))throw new Error('A base de fornecedores não usa armazenamento temporário isolado.')
@@ -35,8 +39,15 @@ export function assertTestIsolation(){
    for(const service of ['supplier-service','pricing-service','api-gateway'])checkNetworks(inspect(service),service)
    const contains=(service,expected)=>{const env=inspect(service).Config?.Env??[];for(const value of expected)if(!env.includes(value))throw new Error(`${service} não tem a configuração de corte isolado esperada.`)}
    contains('supplier-service',['SUPPLIER_DATABASE_URL=jdbc:postgresql://supplier-postgres:5432/supplier'])
-   contains('pricing-service',['LTFT_PRICING_OWN_FEES_ENABLED=true','SUPPLIER_SERVICE_URL=http://supplier-service:8088'])
-   contains('api-gateway',['SUPPLIER_SERVICE_URL=http://supplier-service:8088','ADDITIONAL_FEES_SERVICE_URL=http://pricing-service:8086'])
+   contains('api-gateway',['SUPPLIER_SERVICE_URL=http://supplier-service:8088'])
+   if(process.env.LTFT_TEST_SUPPLIER_CUTOVER==='empty'){
+    contains('catalog-service',['LTFT_CATALOG_FREEZE_SUPPLIER_WRITES=true'])
+    contains('supplier-service',['LTFT_SUPPLIER_LEGACY_GUARD_ENABLED=true','LTFT_SUPPLIER_LEGACY_CATALOG_URL=http://catalog-service:8085'])
+   }
+   if(process.env.LTFT_TEST_SUPPLIER_CUTOVER==='1'){
+    contains('pricing-service',['LTFT_PRICING_OWN_FEES_ENABLED=true','SUPPLIER_SERVICE_URL=http://supplier-service:8088'])
+    contains('api-gateway',['ADDITIONAL_FEES_SERVICE_URL=http://pricing-service:8086'])
+   }
   }
  }catch(error){throw new Error(`Teste de escrita bloqueado: ${error instanceof Error?error.message:'não foi possível verificar o isolamento'}. Inicie apenas a topologia compose.test.yaml; nunca use a base de trabalho.`)}
 }

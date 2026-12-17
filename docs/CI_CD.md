@@ -68,7 +68,14 @@ Depois de a pipeline estar executada com sucesso no repositório remoto:
 4. Não gravar credenciais, chaves privadas ou dados reais de clientes no Git.
    Resultados de testes e logs também devem evitar dados pessoais e segredos.
 
-## Publicação contínua (CD): ainda por definir
+## Preparação de publicação na cloud
+
+Está preparada uma etapa manual para construir imagens, após a CI do mesmo
+commit e aprovação no GitHub. Essa etapa publica imagens no registo GHCR, não
+instala a aplicação na Hetzner. Consulte [CLOUD_HETZNER.md](CLOUD_HETZNER.md)
+para detalhes, configuração necessária e limitações.
+
+## Publicação contínua (CD): ainda por concluir
 
 Uma pipeline de deploy exige uma decisão explícita sobre fornecedor cloud,
 servidor ou serviço de execução, domínios, ambientes e forma de autenticação.

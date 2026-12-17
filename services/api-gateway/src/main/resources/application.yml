@@ -73,6 +73,17 @@ spring:
                 - RewritePath=/api/supplier-service/(?<resource>.*), /api/${resource}
                 - name: CircuitBreaker
                   args: { name: supplierService }
+            # Both the old catalogue and supplier-service expose this reference
+            # under operational-services, so this alias works before and after cutover.
+            - id: supplier-service-carriers-explicit
+              order: -140
+              uri: ${SUPPLIER_SERVICE_URL:${CATALOG_SERVICE_URL:http://localhost:8085}}
+              predicates:
+                - Path=/api/supplier-service/carriers/**
+              filters:
+                - RewritePath=/api/supplier-service/carriers(?<suffix>/?.*), /api/operational-services/carriers${suffix}
+                - name: CircuitBreaker
+                  args: { name: supplierService }
             - id: supplier-service-catalog-alias
               order: -140
               uri: ${SUPPLIER_SERVICE_URL:${CATALOG_SERVICE_URL:http://localhost:8085}}
