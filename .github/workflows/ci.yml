@@ -206,6 +206,11 @@ jobs:
       LTFT_TEST_SUPPLIER_CUTOVER: empty
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -237,7 +242,15 @@ jobs:
           timeout 60 bash -c 'until curl --fail --silent http://localhost:5173; do sleep 2; done'
       - name: Snapshot and back up synthetic billing zones
         run: node scripts/supplier-zones-backup-ci.mjs prepare
+      - name: Build supplier migration tool
+        run: mvn --batch-mode -f tools/pricing-data-migrator/pom.xml -DskipTests package
+      - name: Rehearse supplier-only migration on isolated data
+        run: node scripts/supplier-only-migration-ci.mjs
+      - name: Restart isolated services after migration
+        run: docker compose up -d --wait api-gateway
       - name: Exercise supplier guard and unavailable catalog
+        env:
+          LTFT_TEST_MIGRATED_DATA: '1'
         run: node scripts/supplier-cutover-smoke.mjs
       - name: Wait for catalog recovery
         run: docker compose up -d --wait api-gateway
