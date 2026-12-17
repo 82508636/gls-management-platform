@@ -10,7 +10,7 @@ import {checkShipmentFilters} from './us12-filter-check.mjs'
 import {checkCollections} from './us13-collection-check.mjs'
 const root=fileURLToPath(new URL('../',import.meta.url)),compose=['compose','-f','compose.yaml','-f','compose.test.yaml']
 const config=JSON.parse(execFileSync('docker',[...compose,'config','--format','json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}));assert.equal(config.name,'gls-management-platform-test')
-const {chromium}=createRequire(new URL('../work/e2e-runtime/package.json',import.meta.url))('playwright')
+const {chromium}=createRequire(new URL('../frontend/package.json',import.meta.url))('playwright')
 const suffix=randomBytes(8).toString('hex'),name=`US08 TEST ${suffix}`,code=`US08_${suffix}`,username=`e2e-us08-${suffix}`,password=`Test-${randomBytes(20).toString('base64url')}!aA1`
 const kc='http://localhost:8180',app='http://localhost:5173',api='http://localhost:8090/api',day=new Date().toLocaleDateString('sv-SE')
 let adminToken,access,userId,browser,page,customer,plan,fee,shipment,group,zone,testService
@@ -30,7 +30,7 @@ function sql(service,query){return execFileSync('docker',[...compose,'exec','-T'
 try{
  await renewAdmin();const user=await admin('/users',{method:'POST',body:JSON.stringify({username,enabled:true,emailVerified:true,email:username+'@example.test',firstName:'US08',lastName:'Test',credentials:[{type:'password',value:password,temporary:false}]})});userId=user.headers.get('location').split('/').pop()
  const role=await(await admin('/roles/ADMIN')).json();await admin(`/users/${userId}/role-mappings/realm`,{method:'POST',body:JSON.stringify([role])})
- browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});page=await browser.newPage();page.setDefaultTimeout(120000)
+ browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined)});page=await browser.newPage();page.setDefaultTimeout(120000)
  page.on('requestfailed',r=>console.error('Pedido de teste falhou:',new URL(r.url()).pathname,r.failure()?.errorText))
  page.on('console',m=>{if(m.type()==='error')console.error('Erro do navegador:',m.text().replace(/Bearer\s+\S+/g,'Bearer [redacted]').slice(0,500))})
  // CDP may omit postData for fetch(Request) streaming uploads. Capture the actual
