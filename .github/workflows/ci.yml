@@ -49,6 +49,8 @@ jobs:
         run: |
           command -v jq >/dev/null
           node --test scripts/hetzner-release.test.mjs
+      - name: Check lightweight development overlay preserves cutover and storage
+        run: node --test scripts/low-memory-compose.test.mjs
 
   notification-integration:
     runs-on: ubuntu-latest
@@ -191,7 +193,11 @@ jobs:
   supplier-empty-cutover-e2e:
     runs-on: ubuntu-latest
     needs: unit-and-build
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        resources: [standard, low-memory]
     env:
       KEYCLOAK_ADMIN: e2e-admin
       KEYCLOAK_BASE_URL: http://localhost:8180
@@ -201,7 +207,7 @@ jobs:
       E2E_APP_URL: http://localhost:5173
       VITE_GATEWAY_API_URL: http://localhost:8090/api
       PLAYWRIGHT_EXECUTABLE_PATH: /usr/bin/google-chrome
-      COMPOSE_FILE: compose.yaml:compose.test.yaml:compose.supplier-split.test.yaml:compose.supplier-empty-cutover.test.yaml
+      COMPOSE_FILE: ${{ matrix.resources == 'low-memory' && 'compose.yaml:compose.test.yaml:compose.supplier-split.test.yaml:compose.supplier-empty-cutover.test.yaml:compose.low-memory.dev.yaml' || 'compose.yaml:compose.test.yaml:compose.supplier-split.test.yaml:compose.supplier-empty-cutover.test.yaml' }}
       COMPOSE_PROJECT_NAME: gls-management-platform-test
       LTFT_TEST_SUPPLIER_CUTOVER: empty
     steps:
@@ -257,6 +263,8 @@ jobs:
         run: docker compose up -d --wait api-gateway
       - name: Shipment lifecycle with supplier cutover
         run: node scripts/us08-integration-check.mjs --filters --collections
+      - name: Report container memory after isolated shipment test
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
       - name: Verify and restore isolated billing zones
         run: node scripts/supplier-zones-backup-ci.mjs verify
       - name: Isolated diagnostic logs

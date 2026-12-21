@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$LowMemory
 )
 
 $ErrorActionPreference = "Stop"
@@ -85,6 +86,15 @@ if ($env:LTFT_SUPPLIER_CUTOVER_ACTIVE -eq 'true') {
     throw 'Estado de corte de fornecedores inválido; arranque bloqueado.'
 }
 
+if ($LowMemory) {
+    if ($env:LTFT_SUPPLIER_CUTOVER_ACTIVE -ne 'true') {
+        throw 'O modo leve requer o corte de fornecedores confirmado; não ativa nem migra dados automaticamente.'
+    }
+    $composeArguments += @('--file', (Join-Path $repositoryRoot 'compose.low-memory.dev.yaml'))
+    $env:COMPOSE_PARALLEL_LIMIT = '1'
+    Write-Host 'Modo leve: arranque sequencial e limites de memória reduzidos.' -ForegroundColor Cyan
+}
+
 $previousErrorActionPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 & docker info *> $null
@@ -115,15 +125,17 @@ Write-Host "A iniciar Keycloak..." -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) {
     throw "Não foi possível iniciar o Keycloak."
 }
-Wait-Http "Keycloak" "http://127.0.0.1:8180/realms/ltft/.well-known/openid-configuration"
+$startupTimeout = if ($LowMemory) { 600 } else { 180 }
+Wait-Http "Keycloak" "http://127.0.0.1:8180/realms/ltft/.well-known/openid-configuration" $startupTimeout
 
 Write-Host "A iniciar microserviços e API Gateway..." -ForegroundColor Cyan
-& docker @composeArguments up --detach --wait api-gateway
+$waitOptions = if ($LowMemory) { @('--wait-timeout', '900') } else { @() }
+& docker @composeArguments up --detach --wait @waitOptions api-gateway
 if ($LASTEXITCODE -ne 0) {
     & docker @composeArguments ps --all
     throw "Não foi possível iniciar os microserviços e o API Gateway. Consulte '.\scripts\compose-dev.cmd logs'."
 }
-Wait-Http "API Gateway" "http://127.0.0.1:8090/readyz"
+Wait-Http "API Gateway" "http://127.0.0.1:8090/readyz" $startupTimeout
 
 if (-not (Test-Http "http://localhost:5173")) {
     $frontendDirectory = Join-Path $repositoryRoot "frontend"

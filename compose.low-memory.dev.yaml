@@ -1,0 +1,47 @@
+# Optional resource-only overlay for the supplier cutover topology.
+# It must be combined with the normal development files and both supplier
+# overlays. It does not change persistence, routes, credentials or safeguards.
+x-low-spring: &low-spring
+  mem_limit: 320m
+  mem_reservation: 128m
+  environment:
+    JAVA_TOOL_OPTIONS: "-Xms32m -Xmx128m -Xss512k -XX:MaxMetaspaceSize=112m -XX:MaxDirectMemorySize=24m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1"
+  healthcheck:
+    start_period: 360s
+
+x-low-postgres: &low-postgres
+  mem_limit: 128m
+  mem_reservation: 48m
+  command: ["postgres", "-c", "shared_buffers=12MB", "-c", "max_connections=20", "-c", "work_mem=1MB", "-c", "maintenance_work_mem=16MB"]
+
+services:
+  identity-service: *low-spring
+  customer-service: *low-spring
+  workforce-service: *low-spring
+  pickup-service: *low-spring
+  catalog-service: *low-spring
+  pricing-service: *low-spring
+  shipment-service: *low-spring
+  supplier-service: *low-spring
+  api-gateway:
+    <<: *low-spring
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx128m -Xss512k -XX:MaxMetaspaceSize=112m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1"
+  keycloak:
+    mem_limit: 512m
+    mem_reservation: 256m
+    environment:
+      JAVA_OPTS_KC_HEAP: "-Xms48m -Xmx224m"
+    healthcheck:
+      start_period: 180s
+  redis:
+    mem_limit: 64m
+    mem_reservation: 32m
+  pickup-postgres: *low-postgres
+  customer-postgres: *low-postgres
+  workforce-postgres: *low-postgres
+  identity-postgres: *low-postgres
+  catalog-postgres: *low-postgres
+  pricing-postgres: *low-postgres
+  shipment-postgres: *low-postgres
+  supplier-postgres: *low-postgres
