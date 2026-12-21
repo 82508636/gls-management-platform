@@ -35,3 +35,17 @@ test('supplier secret initializer preserves existing settings and refuses an exi
   r=run(0);assert.equal(r.status,0,r.stderr);assert.equal(readFileSync(file,'utf8'),saved)
  }finally{rmSync(root,{recursive:true,force:true})}
 })
+
+test('lightweight launcher refuses to start before supplier cutover is confirmed',{skip:process.platform!=='win32'},()=>{
+ const root=mkdtempSync(join(tmpdir(),'ltft-light-policy-'))
+ try{
+  mkdirSync(join(root,'scripts'))
+  copyFileSync(fileURLToPath(new URL('./start-local.ps1',import.meta.url)),join(root,'scripts','start-local.ps1'))
+  for(const config of ['', 'LTFT_SUPPLIER_CUTOVER_ACTIVE=false\n']){
+   writeFileSync(join(root,'.env'),config)
+   const r=spawnSync('pwsh',['-NoProfile','-File',join(root,'scripts','start-local.ps1'),'-LowMemory','-SkipBuild'],{encoding:'utf8',env:{...process.env,LTFT_SUPPLIER_CUTOVER_ACTIVE:''}})
+   assert.notEqual(r.status,0)
+   assert.match(r.stderr,/corte de fornecedores/i)
+  }
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
