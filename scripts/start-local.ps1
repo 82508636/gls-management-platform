@@ -77,6 +77,14 @@ if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot ".env"))) {
 
 Import-LocalEnvironment
 
+if ($env:LTFT_SUPPLIER_CUTOVER_ACTIVE -eq 'true') {
+    $composeArguments += @('--file',(Join-Path $repositoryRoot 'compose.supplier.dev.yaml'),
+        '--file',(Join-Path $repositoryRoot 'compose.supplier-empty-cutover.dev.yaml'),
+        '--profile','supplier-preparation')
+} elseif (-not [string]::IsNullOrWhiteSpace($env:LTFT_SUPPLIER_CUTOVER_ACTIVE)) {
+    throw 'Estado de corte de fornecedores inválido; arranque bloqueado.'
+}
+
 $previousErrorActionPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 & docker info *> $null
@@ -84,6 +92,15 @@ $dockerInfoExitCode = $LASTEXITCODE
 $ErrorActionPreference = $previousErrorActionPreference
 if ($dockerInfoExitCode -ne 0) {
     throw "O Docker Engine não está acessível. Execute este script no PowerShell do utilizador Windows com o Docker Desktop ativo."
+}
+
+if ($env:LTFT_SUPPLIER_CUTOVER_ACTIVE -ne 'true') {
+    $previousErrorActionPreference=$ErrorActionPreference
+    $ErrorActionPreference='Continue'
+    & docker volume inspect gls-management-platform_supplier-postgres-data *> $null
+    $supplierVolumeExists=($LASTEXITCODE -eq 0)
+    $ErrorActionPreference=$previousErrorActionPreference
+    if ($supplierVolumeExists) { throw 'Existe uma base de fornecedores; o arranque legado foi bloqueado. Verifique a configuração de corte.' }
 }
 
 if ([string]::IsNullOrWhiteSpace($env:COMPOSE_PARALLEL_LIMIT)) {

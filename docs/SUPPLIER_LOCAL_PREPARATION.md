@@ -41,6 +41,15 @@ escritores parados, base de destino vazia, proteção ativa e recuperação.
 O caminho de fornecedores vazios abaixo é mantido como histórico e não deve
 ser usado para ocultar os fornecedores existentes.
 
+A criação da base de fornecedores sem uma ativação final faz os lançadores
+locais bloquear o arranque legado, para impedir escritas divergentes. A ativação
+exige a confirmação do destino e das ligações, backups atuais e restaurados,
+CI aprovada e um plano de recuperação depois de novas escritas. O indicador
+`LTFT_SUPPLIER_CUTOVER_ACTIVE=true` no ambiente local deve ser configurado
+apenas depois dessas verificações, com os serviços parados; não o alterar
+manualmente para contornar o bloqueio. Uma reversão após novas escritas não é
+conseguida removendo o indicador nem trocando o encaminhamento.
+
 Na decisão anterior, o utilizador não pretendia migrar fornecedores; essa decisão
 foi substituída pela autorização acima. As zonas, códigos postais e referências
 respetivas continuam na base de catálogo existente. Não apagar nem recriar essa

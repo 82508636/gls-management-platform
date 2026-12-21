@@ -267,3 +267,15 @@ jobs:
       - name: Stop isolated infrastructure
         if: always()
         run: docker compose down
+
+  supplier-local-startup-policy:
+    runs-on: windows-latest
+    needs: unit-and-build
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test Windows launcher and secret setup with fake Docker
+        run: node --test scripts/supplier-startup-policy.test.mjs

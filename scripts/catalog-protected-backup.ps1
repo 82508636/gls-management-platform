@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][ValidateSet('Export','Verify','SelfTest')][string]$Mode,
-    [ValidateSet('catalog','pricing','shipment')][string]$Database='catalog',
+    [ValidateSet('catalog','pricing','shipment','supplier')][string]$Database='catalog',
     [string]$BackupFile,
     [switch]$ConfirmStoppedWriters,
     [switch]$CompareSource,
@@ -118,6 +118,14 @@ $definitions=@{
         LargeTables=@()
         Sequences=@('shipment_number_seq','collection_request_number_seq')
         FixtureTable='shipments'
+    }
+    supplier=@{
+        Tables=@('supplier_categories','suppliers','supplier_addresses','supplier_certificates','supplier_certificate_history',
+          'supplier_invoices','supplier_payments','supplier_payment_allocations','supplier_documents','supplier_edit_history','request_operations')
+        Essential=@('supplier_categories','suppliers','supplier_certificates','supplier_certificate_history','supplier_documents','request_operations')
+        LargeTables=@()
+        Sequences=@('supplier_code_seq','supplier_edit_history_id_seq')
+        FixtureTable='suppliers'
     }
 }
 $definition=$definitions[$Database]
