@@ -27,3 +27,18 @@ test('low memory overlay preserves storage, routing, ports and cutover guards',(
  assert.equal(light.services['api-gateway'].environment.SUPPLIER_SERVICE_URL,'http://supplier-service:8088')
  assert.ok(light.services['supplier-service'].mem_limit<normal.services['supplier-service'].mem_limit)
 })
+
+test('maintenance topology remains test-only and does not start unrelated services',()=>{
+ const testFiles=['compose.yaml','compose.test.yaml','compose.supplier-split.test.yaml','compose.supplier-empty-cutover.test.yaml','compose.low-memory.dev.yaml','compose.maintenance.test.yaml']
+ const args=['compose',...testFiles.flatMap(f=>['-f',f]),'config','--format','json']
+ const cfg=JSON.parse(execFileSync('docker',args,{cwd:root,env,encoding:'utf8',stdio:['ignore','pipe','pipe']}))
+ assert.equal(cfg.name,'gls-management-platform-test')
+ const deps=Object.keys(cfg.services['api-gateway'].depends_on).sort()
+ assert.deepEqual(deps,['catalog-service','customer-service','identity-service','keycloak','redis','supplier-service'])
+ for(const service of ['catalog-postgres','supplier-postgres','customer-postgres','identity-postgres']){
+  assert.ok(cfg.services[service].tmpfs.some(x=>x.startsWith('/var/lib/postgresql/data')))
+  assert.ok(!(cfg.services[service].volumes??[]).some(x=>x.target==='/var/lib/postgresql/data'))
+ }
+ assert.equal(cfg.services['supplier-service'].environment.LTFT_SUPPLIER_LEGACY_GUARD_ENABLED,'true')
+ assert.equal(cfg.services['catalog-service'].environment.LTFT_CATALOG_FREEZE_SUPPLIER_WRITES,'true')
+})

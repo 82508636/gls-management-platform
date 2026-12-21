@@ -1,0 +1,18 @@
+# ISOLATED TESTS ONLY. This is not a production or development cutover profile.
+# It deliberately omits unrelated gateway startup dependencies. The gateway
+# still exposes the usual routes and therefore must never be used on work data.
+services:
+  api-gateway:
+    depends_on: !override
+      supplier-service:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

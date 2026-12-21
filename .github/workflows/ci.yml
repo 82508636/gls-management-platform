@@ -267,6 +267,21 @@ jobs:
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
       - name: Verify and restore isolated billing zones
         run: node scripts/supplier-zones-backup-ci.mjs verify
+      - name: Rehearse shared PostgreSQL with isolated databases
+        if: matrix.resources == 'low-memory'
+        run: node scripts/shared-postgres-rehearsal.mjs
+      - name: Stop unrelated disposable services for maintenance measurement
+        if: matrix.resources == 'low-memory'
+        run: docker compose stop pickup-service workforce-service pricing-service shipment-service pickup-postgres workforce-postgres pricing-postgres shipment-postgres
+      - name: Start reduced gateway topology
+        if: matrix.resources == 'low-memory'
+        run: COMPOSE_FILE="$COMPOSE_FILE:compose.maintenance.test.yaml" docker compose up -d --wait api-gateway
+      - name: Verify authenticated supplier access in maintenance topology
+        if: matrix.resources == 'low-memory'
+        run: node scripts/supplier-maintenance-ci.mjs
+      - name: Report maintenance container memory
+        if: matrix.resources == 'low-memory'
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
       - name: Isolated diagnostic logs
         if: failure()
         run: |
