@@ -268,7 +268,9 @@ jobs:
       - name: Verify and restore isolated billing zones
         run: node scripts/supplier-zones-backup-ci.mjs verify
       - name: Rehearse shared PostgreSQL with isolated databases
+        id: shared_postgres
         if: matrix.resources == 'low-memory'
+        continue-on-error: true
         run: node scripts/shared-postgres-rehearsal.mjs
       - name: Stop unrelated disposable services for maintenance measurement
         if: matrix.resources == 'low-memory'
@@ -282,6 +284,9 @@ jobs:
       - name: Report maintenance container memory
         if: matrix.resources == 'low-memory'
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+      - name: Fail if shared database rehearsal failed
+        if: matrix.resources == 'low-memory' && steps.shared_postgres.outcome == 'failure'
+        run: exit 1
       - name: Isolated diagnostic logs
         if: failure()
         run: |

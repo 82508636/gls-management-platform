@@ -16,7 +16,7 @@ const target=(args,options={})=>docker(['exec',name,...args],options)
 const sql=(container,user,db,query)=>docker(['exec',container,'psql','-X','-v','ON_ERROR_STOP=1','-U',user,'-d',db,'-Atc',query]).trim()
 const digestSql=`DO $$ DECLARE r record; d text; n bigint; BEGIN
  CREATE TEMP TABLE check_data (kind text, object_name text, rows_count bigint, digest text) ON COMMIT DROP;
- FOR r IN SELECT schemaname,tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY 1,2 LOOP
+ FOR r IN SELECT schemaname,tablename FROM pg_tables WHERE schemaname NOT LIKE 'pg_%' AND schemaname <> 'information_schema' ORDER BY 1,2 LOOP
   EXECUTE format('SELECT count(*), coalesce(md5(string_agg(md5(row_to_json(t)::text), '''' ORDER BY md5(row_to_json(t)::text))), md5('''')) FROM %I.%I t',r.schemaname,r.tablename) INTO n,d;
   INSERT INTO check_data VALUES ('table',r.schemaname||'.'||r.tablename,n,d);
  END LOOP;
@@ -24,7 +24,7 @@ const digestSql=`DO $$ DECLARE r record; d text; n bigint; BEGIN
   EXECUTE format('SELECT last_value::text || '':'' || is_called::text FROM %I.%I',r.sequence_schema,r.sequence_name) INTO d;
   INSERT INTO check_data VALUES ('sequence',r.sequence_schema||'.'||r.sequence_name,0,d);
  END LOOP;
- RAISE NOTICE 'DIGEST:%', coalesce((SELECT json_agg(x ORDER BY kind,object_name)::text FROM check_data x),'[]');
+ RAISE NOTICE 'DIGEST:%', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY kind,object_name)::text FROM check_data x),'[]');
  END $$;`
 // Return the complete digest, without printing table contents or credentials.
 function fullDigest(container,user,db){
