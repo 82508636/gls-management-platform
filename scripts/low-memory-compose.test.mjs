@@ -42,3 +42,23 @@ test('maintenance topology remains test-only and does not start unrelated servic
  assert.equal(cfg.services['supplier-service'].environment.LTFT_SUPPLIER_LEGACY_GUARD_ENABLED,'true')
  assert.equal(cfg.services['catalog-service'].environment.LTFT_CATALOG_FREEZE_SUPPLIER_WRITES,'true')
 })
+
+test('shared PostgreSQL topology has isolated tmpfs and one database per service',()=>{
+ const testFiles=['compose.yaml','compose.test.yaml','compose.supplier-split.test.yaml','compose.supplier-empty-cutover.test.yaml','compose.low-memory.dev.yaml','compose.shared-postgres.test.yaml']
+ const args=['compose',...testFiles.flatMap(f=>['-f',f]),'config','--format','json']
+ const cfg=JSON.parse(execFileSync('docker',args,{cwd:root,env,encoding:'utf8',stdio:['ignore','pipe','pipe']}))
+ assert.equal(cfg.name,'gls-management-platform-test')
+ const pg=cfg.services['shared-postgres']
+ assert.ok(pg.tmpfs.some(x=>x.startsWith('/var/lib/postgresql/data')))
+ assert.ok(!(pg.volumes??[]).some(x=>x.target==='/var/lib/postgresql/data'))
+ assert.equal(pg.ports,undefined)
+ for(const service of ['pickup','customer','workforce','identity','catalog','pricing','shipment','supplier']){
+  const app=cfg.services[`${service}-service`],prefix=service.toUpperCase()
+  assert.equal(app.environment[`${prefix}_DATABASE_URL`],`jdbc:postgresql://shared-postgres:5432/${service}`)
+  assert.equal(app.environment[`${prefix}_DATABASE_USERNAME`],service)
+  assert.ok(app.depends_on['shared-postgres'])
+  assert.ok(!app.depends_on[`${service}-postgres`])
+ }
+ assert.equal(cfg.services['catalog-service'].environment.LTFT_CATALOG_FREEZE_SUPPLIER_WRITES,'true')
+ assert.equal(cfg.services['supplier-service'].environment.LTFT_SUPPLIER_LEGACY_GUARD_ENABLED,'true')
+})

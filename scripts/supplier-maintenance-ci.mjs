@@ -2,11 +2,15 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
+import {assertTestIsolation} from './assert-test-isolation.mjs'
 assert.equal(process.env.CI,'true')
 assert.equal(process.env.COMPOSE_PROJECT_NAME,'gls-management-platform-test')
 assert.equal(process.env.LTFT_TEST_SUPPLIER_CUTOVER,'empty')
 const project='gls-management-platform-test'
 const inspect=service=>JSON.parse(execFileSync('docker',['inspect',`${project}-${service}-1`],{encoding:'utf8'}))[0]
+const shared=process.env.LTFT_TEST_SHARED_DATABASES==='1'
+if(shared)assertTestIsolation()
+else {
 for(const service of ['identity-postgres','customer-postgres','catalog-postgres','supplier-postgres','keycloak','identity-service','customer-service','catalog-service','supplier-service','api-gateway','redis']){
  const c=inspect(service)
  assert.equal(c.Config.Labels['com.docker.compose.project'],project)
@@ -27,6 +31,7 @@ const catalog=inspect('catalog-service').Config.Env
 assert(gateway.includes('SUPPLIER_SERVICE_URL=http://supplier-service:8088'))
 assert(supplier.includes('LTFT_SUPPLIER_LEGACY_GUARD_ENABLED=true'))
 assert(catalog.includes('LTFT_CATALOG_FREEZE_SUPPLIER_WRITES=true'))
+}
 const config=JSON.parse(execFileSync('docker',['compose','-f','compose.yaml','-f','compose.test.yaml','config','--format','json'],{encoding:'utf8'}))
 const master=config.services.keycloak.environment,kc='http://localhost:8180',gatewayUrl='http://localhost:8090',redirect='http://localhost:5173/'
 const form={'Content-Type':'application/x-www-form-urlencoded'},suffix=randomBytes(8).toString('hex')
@@ -54,8 +59,31 @@ try {
  assert(code)
  const token=await fetch(`${kc}/realms/ltft/protocol/openid-connect/token`,{method:'POST',headers:form,body:new URLSearchParams({grant_type:'authorization_code',client_id:'ltft-web',code,code_verifier:verifier,redirect_uri:redirect})})
  assert.equal(token.status,200)
- const api=await fetch(`${gatewayUrl}/api/supplier-service/suppliers/categories`,{headers:{Authorization:`Bearer ${(await token.json()).access_token}`},signal:AbortSignal.timeout(60000)})
+ const accessToken=(await token.json()).access_token
+ const query=()=>fetch(`${gatewayUrl}/api/supplier-service/suppliers/categories`,{headers:{Authorization:`Bearer ${accessToken}`},signal:AbortSignal.timeout(60000)})
+ const api=await query()
  assert.equal(api.status,200,'Authenticated supplier list must be available')
  assert(Array.isArray(await api.json()))
- console.log('PASS: authenticated supplier API works with pickup, workforce, pricing and shipment stopped; no application data written.')
+ if(!shared)console.log('PASS: authenticated supplier API works with pickup, workforce, pricing and shipment stopped; no application data written.')
+ else {
+  const db=`${project}-shared-postgres-1`
+  const count=(user,table)=>execFileSync('docker',['exec',db,'psql','-U',user,'-d',user,'-Atc',`select count(*) from ${table}`],{encoding:'utf8'}).trim()
+  const before=[count('supplier','suppliers'),count('supplier','supplier_certificates'),count('catalog','billing_zones')]
+  assert.notEqual(before[0],'0','synthetic supplier fixture required')
+  assert.notEqual(before[1],'0','synthetic certificate fixture required')
+  assert.notEqual(before[2],'0','synthetic billing-zone fixture required')
+  execFileSync('docker',['pause',db],{stdio:'ignore'})
+  try{
+   let status
+   try{status=(await query()).status}catch{status=503}
+   assert(status>=500,`Database outage must not report success: ${status}`)
+   console.log(`PASS: shared database outage fails closed (${status}).`)
+  }finally{execFileSync('docker',['unpause',db],{stdio:'ignore'})}
+  const deadline=Date.now()+180000
+  let recovered=false
+  while(Date.now()<deadline){try{const r=await query();if(r.status===200){recovered=true;break}}catch{};await new Promise(r=>setTimeout(r,3000))}
+  assert(recovered,'Supplier API did not recover after the shared database became available')
+  assert.deepEqual([count('supplier','suppliers'),count('supplier','supplier_certificates'),count('catalog','billing_zones')],before)
+  console.log('PASS: authenticated access recovered; synthetic suppliers, certificates and billing zones remained unchanged.')
+ }
 } finally {if(userId)await admin(`/users/${userId}`,{method:'DELETE'})}

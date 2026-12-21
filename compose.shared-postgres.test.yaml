@@ -1,0 +1,38 @@
+# TEST ONLY. PostgreSQL and all eight databases are disposable tmpfs data.
+# Never combine with compose.dev.yaml or use credentials from a real environment.
+services:
+  shared-postgres:
+    image: postgres:16-alpine
+    mem_limit: 1g
+    environment:
+      POSTGRES_PASSWORD: synthetic-rehearsal-only
+    tmpfs: ['/var/lib/postgresql/data:size=768m']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  pickup-service:
+    environment: { PICKUP_DATABASE_URL: 'jdbc:postgresql://shared-postgres:5432/pickup', PICKUP_DATABASE_PASSWORD: synthetic-rehearsal-only }
+    depends_on: !override { shared-postgres: { condition: service_healthy }, keycloak: { condition: service_healthy }, identity-service: { condition: service_healthy } }
+  customer-service:
+    environment: { CUSTOMER_DATABASE_URL: 'jdbc:postgresql://shared-postgres:5432/customer', CUSTOMER_DATABASE_PASSWORD: synthetic-rehearsal-only }
+    depends_on: !override { shared-postgres: { condition: service_healthy }, keycloak: { condition: service_healthy }, identity-service: { condition: service_healthy } }
+  workforce-service:
+    environment: { WORKFORCE_DATABASE_URL: 'jdbc:postgresql://shared-postgres:5432/workforce', WORKFORCE_DATABASE_PASSWORD: synthetic-rehearsal-only }
+    depends_on: !override { shared-postgres: { condition: service_healthy }, keycloak: { condition: service_healthy }, identity-service: { condition: service_healthy } }
+  identity-service:
+    environment: { IDENTITY_DATABASE_URL: 'jdbc:postgresql://shared-postgres:5432/identity', IDENTITY_DATABASE_PASSWORD: synthetic-rehearsal-only }
+    depends_on: !override { shared-postgres: { condition: service_healthy }, keycloak: { condition: service_healthy } }
+  catalog-service:
+    environment: { CATALOG_DATABASE_URL: 'jdbc:postgresql://shared-postgres:5432/catalog', CATALOG_DATABASE_PASSWORD: synthetic-rehearsal-only }
+    depends_on: !override { shared-postgres: { condition: service_healthy }, keycloak: { condition: service_healthy }, identity-service: { condition: service_healthy }, customer-service: { condition: service_healthy } }
+  pricing-service:
+    environment: { PRICING_DATABASE_URL: 'jdbc:postgresql://shared-postgres:5432/pricing', PRICING_DATABASE_PASSWORD: synthetic-rehearsal-only }
+    depends_on: !override { shared-postgres: { condition: service_healthy }, keycloak: { condition: service_healthy }, identity-service: { condition: service_healthy } }
+  shipment-service:
+    environment: { SHIPMENT_DATABASE_URL: 'jdbc:postgresql://shared-postgres:5432/shipment', SHIPMENT_DATABASE_PASSWORD: synthetic-rehearsal-only }
+    depends_on: !override { shared-postgres: { condition: service_healthy }, keycloak: { condition: service_healthy }, identity-service: { condition: service_healthy }, customer-service: { condition: service_healthy }, pricing-service: { condition: service_healthy } }
+  supplier-service:
+    environment: { SUPPLIER_DATABASE_URL: 'jdbc:postgresql://shared-postgres:5432/supplier', SUPPLIER_DATABASE_PASSWORD: synthetic-rehearsal-only }
+    depends_on: !override { shared-postgres: { condition: service_healthy }, keycloak: { condition: service_healthy }, identity-service: { condition: service_healthy }, catalog-service: { condition: service_healthy } }

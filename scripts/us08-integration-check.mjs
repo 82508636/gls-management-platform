@@ -26,7 +26,7 @@ async function call(path,method='GET',body,expected=200){
  }
  assert.equal(r.status,expected,`${method} ${path}`);return r.status===204?null:r.json()
 }
-function sql(service,query){return execFileSync('docker',[...compose,'exec','-T',service+'-postgres','psql','-v','ON_ERROR_STOP=1','-U',service,'-d',service,'-tAc',query],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()}
+function sql(service,query){const target=process.env.LTFT_TEST_SHARED_DATABASES==='1'?['exec','gls-management-platform-test-shared-postgres-1']: [...compose,'exec','-T',service+'-postgres'];return execFileSync('docker',[...target,'psql','-v','ON_ERROR_STOP=1','-U',service,'-d',service,'-tAc',query],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()}
 try{
  await renewAdmin();const user=await admin('/users',{method:'POST',body:JSON.stringify({username,enabled:true,emailVerified:true,email:username+'@example.test',firstName:'US08',lastName:'Test',credentials:[{type:'password',value:password,temporary:false}]})});userId=user.headers.get('location').split('/').pop()
  const role=await(await admin('/roles/ADMIN')).json();await admin(`/users/${userId}/role-mappings/realm`,{method:'POST',body:JSON.stringify([role])})

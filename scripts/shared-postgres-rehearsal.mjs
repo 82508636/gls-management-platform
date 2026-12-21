@@ -9,7 +9,8 @@ assert.equal(process.env.CI,'true','Rehearsal is restricted to CI')
 assert.equal(process.env.LTFT_TEST_SUPPLIER_CUTOVER,'empty')
 assertTestIsolation()
 const services=['pickup','customer','workforce','identity','catalog','pricing','shipment','supplier']
-const name=`ltft-shared-rehearsal-${randomBytes(8).toString('hex')}`
+const runtime=process.env.LTFT_TEST_SHARED_PREPARE==='1'
+const name=runtime?'gls-management-platform-test-shared-postgres-1':`ltft-shared-rehearsal-${randomBytes(8).toString('hex')}`
 const password='synthetic-rehearsal-only'
 const docker=(args,options={})=>execFileSync('docker',args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:256*1024*1024,...options})
 const target=(args,options={})=>docker(['exec',name,...args],options)
@@ -34,11 +35,16 @@ function fullDigest(container,user,db){
  assert(match,`Missing digest for ${db}`)
  return JSON.parse(match[1])
 }
-let created=false
+let created=false,success=false
 try {
  // Freeze all application writers only after verifying the test topology.
  docker(['compose','stop','api-gateway','pickup-service','workforce-service','pricing-service','shipment-service','supplier-service','catalog-service','customer-service','identity-service'])
- docker(['run','-d','--name',name,'--label','ltft.rehearsal=disposable','--network','none','--memory','1g','--tmpfs','/var/lib/postgresql/data:rw,size=768m','-e',`POSTGRES_PASSWORD=${password}`,'postgres:16-alpine'])
+ if(runtime){
+  assert.equal(process.env.COMPOSE_PROJECT_NAME,'gls-management-platform-test')
+  assert(!process.env.COMPOSE_FILE.includes('compose.dev.yaml'))
+  process.env.COMPOSE_FILE+=':compose.shared-postgres.test.yaml'
+  docker(['compose','up','-d','--wait','shared-postgres'])
+ }else docker(['run','-d','--name',name,'--label','ltft.rehearsal=disposable','--network','none','--memory','1g','--tmpfs','/var/lib/postgresql/data:rw,size=768m','-e',`POSTGRES_PASSWORD=${password}`,'postgres:16-alpine'])
  created=true
  let ready=false
  for(let i=0;i<60;i++){try{target(['pg_isready','-U','postgres']);ready=true;break}catch{await new Promise(r=>setTimeout(r,1000))}}
@@ -62,10 +68,15 @@ try {
  }
  console.log('PASS: cross-database connections denied; source test volumes remain untouched.')
  console.log('Shared PostgreSQL memory (CI temporary databases): '+docker(['stats','--no-stream','--format','{{.MemUsage}}',name]).trim())
+ if(runtime){
+  docker(['compose','stop',...services.map(s=>`${s}-postgres`)])
+  console.log('PASS: original disposable databases stopped; shared test instance retained for integration.')
+ }
+ success=true
 } finally {
- if(created){
-  const label=docker(['inspect','--format','{{index .Config.Labels "ltft.rehearsal"}}',name]).trim()
-  assert.equal(label,'disposable')
+ if(created&&(!runtime||!success)){
+  const label=docker(['inspect','--format',runtime?'{{index .Config.Labels "com.docker.compose.project"}}':'{{index .Config.Labels "ltft.rehearsal"}}',name]).trim()
+  assert.equal(label,runtime?'gls-management-platform-test':'disposable')
   docker(['rm','-f',name])
  }
 }
