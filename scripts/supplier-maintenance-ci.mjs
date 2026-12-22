@@ -9,7 +9,9 @@ assert.equal(process.env.LTFT_TEST_SUPPLIER_CUTOVER,'empty')
 const project='gls-management-platform-test'
 const inspect=service=>JSON.parse(execFileSync('docker',['inspect',`${project}-${service}-1`],{encoding:'utf8'}))[0]
 const shared=process.env.LTFT_TEST_SHARED_DATABASES==='1'
-if(shared)assertTestIsolation()
+const maintenance=process.env.LTFT_TEST_SHARED_MAINTENANCE==='1'
+if(maintenance&&!shared)throw new Error('Manutenção partilhada exige base partilhada isolada.')
+if(shared)assertTestIsolation({maintenance})
 else {
 for(const service of ['identity-postgres','customer-postgres','catalog-postgres','supplier-postgres','keycloak','identity-service','customer-service','catalog-service','supplier-service','api-gateway','redis']){
  const c=inspect(service)
@@ -64,6 +66,15 @@ try {
  const api=await query()
  assert.equal(api.status,200,'Authenticated supplier list must be available')
  assert(Array.isArray(await api.json()))
+ if(shared){
+  const fixture='22222222-2222-4222-8222-222222222222'
+  const get=path=>fetch(`${gatewayUrl}${path}`,{headers:{Authorization:`Bearer ${accessToken}`},signal:AbortSignal.timeout(60000)})
+  const supplier=await get(`/api/supplier-service/suppliers/${fixture}`)
+  assert.equal(supplier.status,200);assert.equal((await supplier.json()).data.shortName,'Fornecedor teste')
+  const certificates=await get(`/api/supplier-service/suppliers/${fixture}/certificates`)
+  assert.equal(certificates.status,200);assert((await certificates.json()).some(c=>c.id==='55555555-5555-4555-8555-555555555555'))
+  console.log('PASS: synthetic supplier and certificate are accessible through the authenticated API.')
+ }
  if(!shared)console.log('PASS: authenticated supplier API works with pickup, workforce, pricing and shipment stopped; no application data written.')
  else {
   const db=`${project}-shared-postgres-1`

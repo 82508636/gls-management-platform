@@ -374,6 +374,16 @@ jobs:
         run: node scripts/us08-integration-check.mjs --filters --collections
       - name: Report shared topology memory
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+      - name: Stop unrelated services for shared maintenance
+        run: docker compose stop pickup-service workforce-service pricing-service shipment-service
+      - name: Start reduced shared maintenance topology
+        run: COMPOSE_FILE="$COMPOSE_FILE:compose.maintenance.test.yaml" docker compose up -d --wait --wait-timeout 900 api-gateway
+      - name: Verify shared maintenance access and recovery
+        env:
+          LTFT_TEST_SHARED_MAINTENANCE: '1'
+        run: node scripts/supplier-maintenance-ci.mjs
+      - name: Report shared maintenance topology memory
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
       - name: Isolated diagnostic logs
         if: failure()
         run: |

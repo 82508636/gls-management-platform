@@ -62,3 +62,18 @@ test('shared PostgreSQL topology has isolated tmpfs and one database per service
  assert.equal(cfg.services['catalog-service'].environment.LTFT_CATALOG_FREEZE_SUPPLIER_WRITES,'true')
  assert.equal(cfg.services['supplier-service'].environment.LTFT_SUPPLIER_LEGACY_GUARD_ENABLED,'true')
 })
+
+test('combined maintenance and shared PostgreSQL starts only the isolated required services',()=>{
+ const testFiles=['compose.yaml','compose.test.yaml','compose.supplier-split.test.yaml','compose.supplier-empty-cutover.test.yaml','compose.low-memory.dev.yaml','compose.shared-postgres.test.yaml','compose.maintenance.test.yaml']
+ const args=['compose',...testFiles.flatMap(f=>['-f',f]),'config','--format','json']
+ const cfg=JSON.parse(execFileSync('docker',args,{cwd:root,env,encoding:'utf8',stdio:['ignore','pipe','pipe']}))
+ assert.equal(cfg.name,'gls-management-platform-test')
+ const visited=new Set()
+ function visit(name){if(visited.has(name))return;visited.add(name);for(const dep of Object.keys(cfg.services[name].depends_on??{}))visit(dep)}
+ visit('api-gateway')
+ assert.deepEqual([...visited].sort(),['api-gateway','catalog-service','customer-service','identity-service','keycloak','redis','shared-postgres','supplier-service'])
+ assert.ok(cfg.services['shared-postgres'].tmpfs.some(x=>x.startsWith('/var/lib/postgresql/data')))
+ assert.equal(cfg.services['shared-postgres'].ports,undefined)
+ assert.equal(cfg.services['supplier-service'].environment.LTFT_SUPPLIER_LEGACY_GUARD_ENABLED,'true')
+ assert.equal(cfg.services['catalog-service'].environment.LTFT_CATALOG_FREEZE_SUPPLIER_WRITES,'true')
+})
