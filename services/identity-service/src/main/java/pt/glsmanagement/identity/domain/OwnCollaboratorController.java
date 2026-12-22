@@ -12,10 +12,13 @@ import java.util.UUID;
 @RestController
 class OwnCollaboratorController {
     private final CollaboratorAccountRepository accounts;
-    OwnCollaboratorController(CollaboratorAccountRepository accounts){this.accounts=accounts;}
+    private final IdentityAccessControl access;
+    OwnCollaboratorController(CollaboratorAccountRepository accounts,IdentityAccessControl access){this.accounts=accounts;this.access=access;}
     record Link(UUID collaboratorId) {}
     @GetMapping("/internal/v1/identity-service/collaborators/self")
     Link self(@AuthenticationPrincipal Jwt jwt){
+        if(!access.isTokenAllowed(jwt.getSubject(),AccessDecisionController.platformRoles(jwt)))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"A conta não está ativa.");
         return accounts.findByUserId(jwt.getSubject()).map(a->new Link(a.collaboratorId))
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.FORBIDDEN,"A conta não está associada a um colaborador."));
     }

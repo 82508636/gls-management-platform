@@ -22,7 +22,7 @@ class AccessDecisionController {
         return new AccessDecision(accessControl.isTokenAllowed(jwt.getSubject(), platformRoles(jwt)));
     }
 
-    private static EnumSet<PlatformRole> platformRoles(Jwt jwt) {
+    static EnumSet<PlatformRole> platformRoles(Jwt jwt) {
         var result = EnumSet.noneOf(PlatformRole.class);
         Object claim = jwt.getClaim("realm_access");
         if (claim instanceof Map<?, ?> realm && realm.get("roles") instanceof Collection<?> roles) {

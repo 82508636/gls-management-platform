@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OwnCollaboratorSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean CollaboratorAccountRepository accounts;
+    @MockitoBean IdentityAccessControl access;
     @MockitoBean JwtDecoder decoder;
     @Test void onlyDriverCanRequestOwnLink() throws Exception {
         String path="/internal/v1/identity-service/collaborators/self";
