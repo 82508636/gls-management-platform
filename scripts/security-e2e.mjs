@@ -119,7 +119,15 @@ async function testRole(browser, role) {
   const page = await context.newPage()
   try {
     await login(page, role)
-    if (role === 'CUSTOMER' || role === 'DRIVER') {
+    if (role === 'DRIVER') {
+      await page.getByRole('heading', { name: 'Painel operacional' }).waitFor()
+      await page.getByRole('tab', { name: /Tarefas por aceitar/ }).waitFor()
+      assert(await page.getByRole('tab', { name: /Incidências/ }).count() === 0, 'Motorista não deve ver incidências.')
+      await page.goto(`${appUrl}/entidades/colaboradores`)
+      await page.getByRole('heading', { name: 'Acesso não autorizado' }).waitFor()
+      return
+    }
+    if (role === 'CUSTOMER') {
       await page.getByRole('heading', { name: 'Acesso não autorizado' }).waitFor()
       return
     }

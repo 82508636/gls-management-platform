@@ -21,7 +21,7 @@ export function OperationalDashboard({auth,onOpenShipment}:{auth:AuthSession;onO
     const incidentsRequest=staff?requestJson<Incident[]>(auth,`/shipments/incidents?date=${encodeURIComponent(day)}`,{signal:c.signal}):Promise.resolve([])
     const taskRequest=requestJson<Task[]>(auth,driver?'/shipments/tasks/driver':'/shipments/tasks',{signal:c.signal})
     Promise.all([incidentsRequest,taskRequest]).then(([i,t])=>{if(!c.signal.aborted){setIncidents(i);setTasks(t)}})
-      .catch(e=>{if(!c.signal.aborted)setError((e as Error).message||'Não foi possível carregar o painel.')})
+      .catch(e=>{if(!c.signal.aborted)setError(driver?'Não foi possível carregar as tarefas. Verifique a ligação e confirme que a conta está associada a uma ficha ativa de motorista.':(e as Error).message||'Não foi possível carregar o painel.')})
       .finally(()=>{if(!c.signal.aborted)setLoading(false)})
     return()=>c.abort()
   },[auth,day,revision,staff,driver])
