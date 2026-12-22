@@ -1,3 +1,3 @@
 package pt.glsmanagement.platform.shipment;
 
-public enum ShipmentStatus { CREATED, IN_TRANSIT, DELIVERED, CANCELLED }
+public enum ShipmentStatus { CREATED, IN_TRANSIT, DELIVERED, CANCELLED, INCIDENT }

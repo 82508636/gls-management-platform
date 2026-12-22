@@ -5,4 +5,5 @@ import java.util.UUID;
 
 interface CollaboratorAccountRepository extends JpaRepository<CollaboratorAccount, UUID> {
     boolean existsByUserId(String userId);
+    java.util.Optional<CollaboratorAccount> findByUserId(String userId);
 }

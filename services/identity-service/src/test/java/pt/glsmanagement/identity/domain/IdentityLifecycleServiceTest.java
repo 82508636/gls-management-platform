@@ -14,6 +14,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class IdentityLifecycleServiceTest {
+    @Test void linksOnlyAnActiveDriverAccountAndRejectsDuplicate(){
+        var id=java.util.UUID.randomUUID();
+        when(keycloak.get("driver-user")).thenReturn(new IdentityUserResponse("driver-user","driver","driver@example.test","Driver","Test",true,Set.of(PlatformRole.DRIVER)));
+        var link=service.linkExistingDriver("driver-user",id,actor);
+        org.assertj.core.api.Assertions.assertThat(link.collaboratorId()).isEqualTo(id);
+        verify(collaborators).requireActiveDriver(id,actor);
+        verify(accounts).saveAndFlush(org.mockito.ArgumentMatchers.argThat(a->id.equals(a.collaboratorId)&&"driver-user".equals(a.userId)));
+        when(accounts.existsByUserId("driver-user")).thenReturn(true);
+        assertThatThrownBy(()->service.linkExistingDriver("driver-user",id,actor)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+    @Test void rejectsLinkingNonDriverAccount(){
+        var id=java.util.UUID.randomUUID();
+        when(keycloak.get("operator-user")).thenReturn(new IdentityUserResponse("operator-user","operator","op@example.test","Op","Test",true,Set.of(PlatformRole.OPERATOR)));
+        assertThatThrownBy(()->service.linkExistingDriver("operator-user",id,actor)).isInstanceOf(IllegalArgumentException.class);
+        verify(accounts,never()).saveAndFlush(org.mockito.ArgumentMatchers.any());
+    }
     @Test
     void linkedCollaboratorCannotCreateAnotherAccount() {
         var id=java.util.UUID.randomUUID();

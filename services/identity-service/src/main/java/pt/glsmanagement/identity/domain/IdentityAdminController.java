@@ -26,6 +26,12 @@ class IdentityAdminController {
     @GetMapping("/collaborator-links")
     List<IdentityLifecycleService.AccountLink> links() { return service.accountLinks(); }
 
+    record LinkDriver(@jakarta.validation.constraints.NotNull java.util.UUID collaboratorId) {}
+    @PostMapping("/{id}/collaborator")
+    IdentityLifecycleService.AccountLink link(@PathVariable String id,@Valid @RequestBody LinkDriver request,@AuthenticationPrincipal Jwt actor){
+        return service.linkExistingDriver(id,request.collaboratorId(),actor);
+    }
+
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     IdentityUserResponse join(@Valid @RequestBody JoinerRequest request, @AuthenticationPrincipal Jwt actor) {
         return service.join(request, actor);

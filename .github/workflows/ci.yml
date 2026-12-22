@@ -136,7 +136,7 @@ jobs:
       - name: Security and JML E2E
         run: node scripts/security-e2e.mjs
       - name: Shipment lifecycle, filtering and collection E2E (isolated databases)
-        run: node scripts/us08-integration-check.mjs --filters --collections
+        run: node scripts/us08-integration-check.mjs --filters --collections --dashboard
       - name: Internal metrics and exposure checks
         run: node scripts/validate-metrics.mjs --runtime --dependency-traffic
       - name: Validate Prometheus configuration and limits

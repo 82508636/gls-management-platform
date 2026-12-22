@@ -32,6 +32,20 @@ class IdentityLifecycleService {
     }
 
     @Transactional
+    AccountLink linkExistingDriver(String userId, java.util.UUID collaboratorId, Jwt actor) {
+        var user=keycloak.get(userId);
+        if(!user.enabled() || !user.roles().equals(java.util.Set.of(PlatformRole.DRIVER)))
+            throw new IllegalArgumentException("An active driver account is required");
+        collaborators.requireActiveDriver(collaboratorId,actor);
+        if(accounts.existsById(collaboratorId)||accounts.existsByUserId(userId))
+            throw new org.springframework.dao.DataIntegrityViolationException("Account or collaborator already linked");
+        var account=new CollaboratorAccount(collaboratorId,actor.getSubject());
+        account.userId=userId;accounts.saveAndFlush(account);
+        record(actor,"LINK_DRIVER",user,"",roles(user),"Associação à ficha "+collaboratorId);
+        return new AccountLink(collaboratorId,userId);
+    }
+
+    @Transactional
     IdentityUserResponse join(JoinerRequest request, Jwt actor) {
         CollaboratorAccount account=null;
         if (request.collaboratorId()!=null) {

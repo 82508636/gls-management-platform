@@ -17,6 +17,7 @@ import { BillingZonesPage, OperationalServiceEditorPage, OperationalServicesPage
 import { AdditionalFeesPage } from './AdditionalFeesPage'
 import ltftLogoUrl from './assets/ltft-logo.jpg'
 import { ShipmentsPage } from './ShipmentsPage'
+import { OperationalDashboard } from './OperationalDashboard'
 import './styles.css'
 import './compact-ui.css'
 import './theme-ltft.css'
@@ -94,6 +95,7 @@ function Header({ auth, path }: { auth: AuthSession; path: string }) {
           </div>
           <div className="entity-drawer-links">
             <p className="drawer-category-label">Operação</p>
+            <button className={`drawer-page-link${isCurrentPage('/painel-operacional')?' is-active':''}`} aria-current={isCurrentPage('/painel-operacional')?'page':undefined} onClick={()=>goToPage('/painel-operacional')}>Painel operacional</button>
             <button className="drawer-page-link" aria-current={path==='/envios'?'page':undefined} onClick={()=>goToPage('/envios')}>Envios e Serviços</button>
             <button type="button" className={`drawer-section-toggle${entitiesExpanded ? ' is-expanded' : ''}`} aria-expanded={entitiesExpanded} aria-controls="entities-submenu" onClick={() => setEntitiesExpanded(expanded => !expanded)}><span>Entidades</span><span className="drawer-section-arrow" aria-hidden="true" /></button>
             <div id="entities-submenu" className="drawer-submenu" hidden={!entitiesExpanded}>
@@ -108,7 +110,7 @@ function Header({ auth, path }: { auth: AuthSession; path: string }) {
             {auth.roles.includes('ADMIN') && <><p className="drawer-category-label">Administração</p><button aria-label="Utilizadores" className={`drawer-page-link${isCurrentPage('/admin/utilizadores') ? ' is-active' : ''}`} aria-current={isCurrentPage('/admin/utilizadores') ? 'page' : undefined} onClick={() => goToPage('/admin/utilizadores')}>Utilizadores</button></>}
           </div>
         </nav>
-      </div> : <button className="brand-button" onClick={() => navigate('/clientes')}>{brandContent()}</button>}
+      </div> : <button className="brand-button" onClick={() => navigate(auth.roles.includes('DRIVER')?'/painel-operacional':'/clientes')}>{brandContent()}</button>}
     </div>
     <details className="user-menu"><summary><strong>{auth.displayName}</strong><span className="menu-arrow" aria-hidden="true" /></summary><div className="user-dropdown"><div className="user-roles"><small>Perfis</small><span>{auth.roles.join(' · ')}</span></div><label className="theme-selector">Tema <select aria-label="Tema da aplicação" value={theme} onChange={event => setTheme(event.target.value as 'operacional' | 'compacta')}><option value="operacional">Operacional</option><option value="compacta">Compacta</option></select></label>{auth.roles.includes('ADMIN') && <button className="admin-menu-link" onClick={() => navigate('/admin/utilizadores')}>Gerir utilizadores</button>}<button onClick={() => void auth.logout()}>Terminar sessão</button></div></details>
   </header>
@@ -416,6 +418,8 @@ function App({ auth }: { auth: AuthSession }) {
   const accountCustomerId = match ? decodeURIComponent(match[1]) : null
   const customer = accountCustomerId ? customers.find(item => item.id === accountCustomerId) : undefined
   const canUseCustomerArea = auth.roles.some(role => role === 'ADMIN' || role === 'OPERATOR' || role === 'ACCOUNTING' || role === 'FRONT_DESK')
+  const canUseDashboard = auth.roles.some(role => ['ADMIN','OPERATOR','ACCOUNTING','FRONT_DESK','DRIVER'].includes(role))
+  useEffect(()=>{if(auth.roles.includes('DRIVER')&&path==='/clientes')navigate('/painel-operacional')},[auth,path])
   const canUseCustomerAccount = auth.roles.some(role => role === 'ADMIN' || role === 'ACCOUNTING')
   const isAdminUsers = path === '/admin/utilizadores' || path === '/admin/utilizadores/criar'
   const isRecipients = path === '/entidades/destinatarios'
@@ -439,7 +443,7 @@ function App({ auth }: { auth: AuthSession }) {
   const isCommercialCatalog = isOperationalServices || isOperationalServiceCreate || Boolean(operationalServiceMatch) || isServiceGroups || isBillingZones || isAdditionalFees
   const commercialContent = isAdditionalFees ? <AdditionalFeesPage auth={auth}/> : isOperationalServices ? <OperationalServicesPage auth={auth}/> : isOperationalServiceCreate ? <OperationalServiceEditorPage auth={auth}/> : operationalServiceMatch ? <OperationalServiceEditorPage auth={auth} id={decodeURIComponent(operationalServiceMatch[1])}/> : isServiceGroups ? <ServiceGroupsPage auth={auth}/> : isBillingZones ? <BillingZonesPage auth={auth}/> : null
   const commercialWritePage = isOperationalServiceCreate
-  return <div className="app-shell"><Header auth={auth} path={path} />{path === '/envios' ? <ShipmentsPage auth={auth}/> : isAdminUsers && auth.roles.includes('ADMIN') ? <AdminUsersPage key={path} initialCreate={path === '/admin/utilizadores/criar'} auth={auth} onBack={() => navigate('/clientes')} /> : isPricingPlans && canViewPricing ? <PricingPlansPage auth={auth}/> : isCommercialCatalog && canUseCustomerArea && (!commercialWritePage || auth.roles.includes('ADMIN')) ? commercialContent : isAdminUsers || !canUseCustomerArea || (match && !canUseCustomerAccount) || (isCollaboratorArea && !auth.roles.includes('ADMIN')) || (isPricingPlans && !canViewPricing) || (isCommercialCatalog && commercialWritePage && !auth.roles.includes('ADMIN')) ? <main><section className="panel access-denied"><h1>Acesso não autorizado</h1><p>Não tem permissões para consultar esta área.</p></section></main> : isEntityPage ? entityContent : accountCustomerId ? <CustomerAccountRoute customerId={accountCustomerId} initialCustomer={customer} auth={auth} /> : <CustomersPage customers={apiCustomers} loadCustomers={loadCustomers} auth={auth} />}</div>
+  return <div className="app-shell"><Header auth={auth} path={path} />{path === '/painel-operacional' && canUseDashboard ? <OperationalDashboard auth={auth} onOpenShipment={id=>navigate(`/envios?envio=${encodeURIComponent(id)}`)}/> : path === '/envios' ? <ShipmentsPage auth={auth}/> : isAdminUsers && auth.roles.includes('ADMIN') ? <AdminUsersPage key={path} initialCreate={path === '/admin/utilizadores/criar'} auth={auth} onBack={() => navigate('/clientes')} /> : isPricingPlans && canViewPricing ? <PricingPlansPage auth={auth}/> : isCommercialCatalog && canUseCustomerArea && (!commercialWritePage || auth.roles.includes('ADMIN')) ? commercialContent : isAdminUsers || !canUseCustomerArea || (match && !canUseCustomerAccount) || (isCollaboratorArea && !auth.roles.includes('ADMIN')) || (isPricingPlans && !canViewPricing) || (isCommercialCatalog && commercialWritePage && !auth.roles.includes('ADMIN')) ? <main><section className="panel access-denied"><h1>Acesso não autorizado</h1><p>Não tem permissões para consultar esta área.</p></section></main> : isEntityPage ? entityContent : accountCustomerId ? <CustomerAccountRoute customerId={accountCustomerId} initialCustomer={customer} auth={auth} /> : <CustomersPage customers={apiCustomers} loadCustomers={loadCustomers} auth={auth} />}</div>
 }
 
 function CustomerAccountRoute({ customerId, initialCustomer, auth }: { customerId: string; initialCustomer?: Customer; auth: AuthSession }) {

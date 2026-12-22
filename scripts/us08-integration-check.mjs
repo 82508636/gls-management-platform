@@ -126,6 +126,7 @@ try{
  assert.equal(Number(shipment.formDetails.expenses[0].subtotal),10.5)
  assert.equal(shipment.formDetails.internalNotes,'Nota interna US10')
  assert.equal(shipment.formDetails.notificationEmail,'teste@example.test');assert.equal(shipment.formDetails.notificationPhone,'+351 900 000 000')
+ if(process.argv.includes('--dashboard'))await (await import('./operational-dashboard-e2e.mjs')).checkOperationalDashboard({call,sql,shipment,browser,app,api,admin,day})
  if(process.argv.includes('--legacy'))sql('shipment',`update shipments set edit_request=null where id='${shipment.id}' and customer_id='${customer.id}'`)
  const listed=await call('/shipments?query='+encodeURIComponent(name))
  if(process.argv.includes('--filters'))await checkShipmentFilters({sql,call,page,shipment,customer,prefix:'US12_'+suffix})

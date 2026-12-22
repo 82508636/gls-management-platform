@@ -22,7 +22,7 @@ class DriverReferenceController {
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         return new Driver(c.id,c.code,c.fullName);
     }
-    private static boolean eligible(Collaborator c) {
+    static boolean eligible(Collaborator c) {
         return c.active && ("DRIVER".equals(c.accountProfileId) || "2".equals(c.professionalCategoryId) || "3".equals(c.professionalCategoryId));
     }
 }

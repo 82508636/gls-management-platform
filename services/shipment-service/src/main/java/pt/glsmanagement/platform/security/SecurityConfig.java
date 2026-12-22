@@ -17,6 +17,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.expression.WebExpressionAuthorizationManager;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -50,7 +51,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/shipments/tasks").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
+                        .requestMatchers(HttpMethod.GET, "/api/shipments/incidents").access(new WebExpressionAuthorizationManager("!hasRole('DRIVER') and hasAnyRole('ADMIN','OPERATOR','ACCOUNTING','FRONT_DESK')"))
+                        .requestMatchers("/api/shipments/incidents", "/api/shipments/incidents/**").denyAll()
+                        .requestMatchers(HttpMethod.GET, "/api/shipments/tasks/driver").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/shipments/tasks/*/accept", "/api/shipments/tasks/*/complete").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/shipments/tasks").hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")
                         .requestMatchers(HttpMethod.GET, "/api/shipments", "/api/shipments/**",
                                 "/api/customers/*/services")
                                 .hasAnyRole("ADMIN", "OPERATOR", "ACCOUNTING", "FRONT_DESK")

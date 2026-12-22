@@ -51,6 +51,7 @@ public class SecurityConfig {
                         .requestMatchers("/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/collaborators", "/api/collaborators/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/workforce-service/drivers/self").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/workforce-service/collaborators/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/workforce-service/reference-data/drivers", "/api/workforce-service/reference-data/drivers/*").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")
                         .requestMatchers(HttpMethod.GET, "/api/reference-data/drivers", "/api/reference-data/drivers/*").hasAnyRole("ADMIN", "OPERATOR", "FRONT_DESK")

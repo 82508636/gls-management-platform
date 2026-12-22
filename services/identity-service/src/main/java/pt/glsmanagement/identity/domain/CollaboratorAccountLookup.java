@@ -25,6 +25,16 @@ class CollaboratorAccountLookup {
         if(result==null || !id.equals(result.id()) || result.data()==null || !result.data().active())
             throw new IllegalArgumentException("An active collaborator is required");
     }
+    void requireActiveDriver(UUID id, Jwt actor) {
+        try {
+            var result=http.get().uri("/api/workforce-service/reference-data/drivers/{id}",id)
+                    .headers(headers -> headers.setBearerAuth(actor.getTokenValue())).retrieve().body(Driver.class);
+            if(result==null || !id.equals(result.id()))throw new IllegalArgumentException("An active driver is required");
+        } catch(org.springframework.web.client.HttpClientErrorException.NotFound ex){
+            throw new IllegalArgumentException("An active driver is required");
+        }
+    }
+    private record Driver(UUID id) {}
     private record Collaborator(UUID id, Data data) {}
     private record Data(boolean active) {}
 }

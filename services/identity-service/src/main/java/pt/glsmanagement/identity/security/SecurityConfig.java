@@ -52,6 +52,7 @@ public class SecurityConfig {
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/internal/v1/access-decisions/self", "/internal/v1/identity-service/access-decisions/self").authenticated()
                         .requestMatchers(HttpMethod.HEAD, "/internal/v1/access-decisions/self", "/internal/v1/identity-service/access-decisions/self").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/identity-service/collaborators/self").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/admin/users", "/api/admin/users/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.HEAD, "/api/admin/users", "/api/admin/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/users", "/api/admin/users/**").hasRole("ADMIN")

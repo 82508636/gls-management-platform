@@ -23,7 +23,7 @@ type Shipment = {
   formDetails?:{driverName?:string|null;vehicleRegistration?:string|null;deliveryNotes?:string|null;internalNotes?:string|null;fields?:{section?:string;label:string;value:string;checked?:boolean}[];deliveryDate?:string|null}|null;
 }
 type Result = {content:Shipment[]; page:number; totalPages:number; totalElements:number}
-const states:Record<string,string>={CREATED:'Criado',IN_TRANSIT:'Em trânsito',DELIVERED:'Entregue',CANCELLED:'Cancelado'}
+const states:Record<string,string>={CREATED:'Criado',IN_TRANSIT:'Em trânsito',DELIVERED:'Entregue',CANCELLED:'Cancelado',INCIDENT:'Incidência'}
 const date=(value:string)=>value ? value.split('T')[0].split('-').reverse().join('/') : '—'
 const money=(row:Shipment)=>new Intl.NumberFormat('pt-PT',{style:'currency',currency:row.currency}).format(row.total)
 const emptyFilters={from:'',to:'',route:'',customer:'',country:'',postalCode:'',createdBy:'',minParcels:'',maxParcels:'',minWeight:'',maxWeight:'',paymentStatus:'',hideFinished:false}
@@ -51,6 +51,7 @@ export function ShipmentsPage({auth}:{auth:AuthSession}) {
   useEffect(()=>{if(selected)detailDialog.current?.showModal()},[selected])
   const allowed=auth.roles.some(role=>['ADMIN','OPERATOR','ACCOUNTING','FRONT_DESK'].includes(role))
   const canWrite=auth.roles.some(role=>['ADMIN','OPERATOR','FRONT_DESK'].includes(role))
+  useEffect(()=>{const id=new URLSearchParams(window.location.search).get('envio');if(allowed&&id&&/^[0-9a-f-]{36}$/i.test(id)){window.history.replaceState({},'',window.location.pathname);void open(id)}},[allowed,auth])
   useEffect(()=>{
     if(!allowed||collections)return
     const controller=new AbortController()
