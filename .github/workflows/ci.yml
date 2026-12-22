@@ -384,6 +384,9 @@ jobs:
         run: node scripts/supplier-maintenance-ci.mjs
       - name: Report shared maintenance topology memory
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+      - name: Wait for health checks after simulated database outage
+        run: |
+          timeout 240 bash -c 'for service in shared-postgres identity-service catalog-service supplier-service; do until [ "$(docker inspect --format "{{.State.Health.Status}}" "gls-management-platform-test-$service-1")" = healthy ]; do sleep 3; done; done'
       - name: Stop customer service in disposable maintenance topology
         run: docker compose stop customer-service
       - name: Start restricted minimal supplier maintenance topology
