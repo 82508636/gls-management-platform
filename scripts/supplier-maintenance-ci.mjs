@@ -10,8 +10,10 @@ const project='gls-management-platform-test'
 const inspect=service=>JSON.parse(execFileSync('docker',['inspect',`${project}-${service}-1`],{encoding:'utf8'}))[0]
 const shared=process.env.LTFT_TEST_SHARED_DATABASES==='1'
 const maintenance=process.env.LTFT_TEST_SHARED_MAINTENANCE==='1'
+const noCustomer=process.env.LTFT_TEST_MAINTENANCE_NO_CUSTOMER==='1'
 if(maintenance&&!shared)throw new Error('Manutenção partilhada exige base partilhada isolada.')
-if(shared)assertTestIsolation({maintenance})
+if(noCustomer&&!maintenance)throw new Error('Modo sem clientes exige manutenção isolada.')
+if(shared)assertTestIsolation({maintenance,noCustomer})
 else {
 for(const service of ['identity-postgres','customer-postgres','catalog-postgres','supplier-postgres','keycloak','identity-service','customer-service','catalog-service','supplier-service','api-gateway','redis']){
  const c=inspect(service)
@@ -74,6 +76,12 @@ try {
   const certificates=await get(`/api/supplier-service/suppliers/${fixture}/certificates`)
   assert.equal(certificates.status,200);assert((await certificates.json()).some(c=>c.id==='55555555-5555-4555-8555-555555555555'))
   console.log('PASS: synthetic supplier and certificate are accessible through the authenticated API.')
+  if(noCustomer){
+   let status
+   try{status=(await get('/api/customer-service/customers')).status}catch{status=503}
+   assert(status>=500,`Unavailable customer service must not report success: ${status}`)
+   console.log(`PASS: customer service unavailable in restricted maintenance (${status}).`)
+  }
  }
  if(!shared)console.log('PASS: authenticated supplier API works with pickup, workforce, pricing and shipment stopped; no application data written.')
  else {

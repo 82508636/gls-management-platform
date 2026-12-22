@@ -1,0 +1,15 @@
+# ISOLATED TESTS ONLY. Customer-dependent features are unavailable. This is
+# not a safe production/dev maintenance mode and must not use work data.
+services:
+  catalog-service:
+    depends_on: !override
+      shared-postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      identity-service: { condition: service_healthy }
+  api-gateway:
+    depends_on: !override
+      supplier-service: { condition: service_healthy }
+      catalog-service: { condition: service_healthy }
+      identity-service: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      redis: { condition: service_healthy }

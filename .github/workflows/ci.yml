@@ -384,6 +384,17 @@ jobs:
         run: node scripts/supplier-maintenance-ci.mjs
       - name: Report shared maintenance topology memory
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+      - name: Stop customer service in disposable maintenance topology
+        run: docker compose stop customer-service
+      - name: Start restricted minimal supplier maintenance topology
+        run: COMPOSE_FILE="$COMPOSE_FILE:compose.maintenance.test.yaml:compose.maintenance-minimal.test.yaml" docker compose up -d --wait --wait-timeout 900 api-gateway
+      - name: Verify restricted maintenance access and recovery
+        env:
+          LTFT_TEST_SHARED_MAINTENANCE: '1'
+          LTFT_TEST_MAINTENANCE_NO_CUSTOMER: '1'
+        run: node scripts/supplier-maintenance-ci.mjs
+      - name: Report minimal supplier maintenance memory
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
       - name: Isolated diagnostic logs
         if: failure()
         run: |

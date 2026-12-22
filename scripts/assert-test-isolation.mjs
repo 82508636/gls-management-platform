@@ -12,12 +12,13 @@ function inspect(service){
  if(result.Config?.Labels?.['com.docker.compose.project']!==project||!result.State?.Running)throw new Error(`O serviço ${service} não pertence ao ambiente de testes.`)
  return result
 }
-export function assertTestIsolation({maintenance=false}={}){
+export function assertTestIsolation({maintenance=false,noCustomer=false}={}){
  try{
   const shared=process.env.LTFT_TEST_SHARED_DATABASES==='1'
   if(process.env.LTFT_TEST_SHARED_DATABASES&&!shared)throw new Error('Modo de base partilhada inválido.')
   if(shared&&(process.env.CI!=='true'||process.env.COMPOSE_PROJECT_NAME!==project||process.env.LTFT_TEST_SUPPLIER_CUTOVER!=='empty'))throw new Error('A base partilhada só é permitida na CI isolada.')
   if(maintenance&&(!shared||process.env.LTFT_TEST_SHARED_MAINTENANCE!=='1'))throw new Error('Manutenção partilhada exige opção explícita na CI isolada.')
+  if(noCustomer&&(!maintenance||process.env.LTFT_TEST_MAINTENANCE_NO_CUSTOMER!=='1'))throw new Error('Manutenção sem clientes exige opção explícita na CI isolada.')
   for(const [name,expected] of [['KEYCLOAK_BASE_URL','http://localhost:8180'],['GATEWAY_BASE_URL','http://localhost:8090'],['E2E_APP_URL','http://localhost:5173']])if(process.env[name]&&process.env[name].replace(/\/$/,'')!==expected)throw new Error(`${name} não aponta para a topologia de testes esperada.`)
   const config=JSON.parse(execFileSync('docker',['compose','-f','compose.yaml','-f','compose.test.yaml','config','--format','json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}))
   if(config.name!==project)throw new Error('O projeto Compose de testes não está configurado corretamente.')
@@ -32,11 +33,11 @@ export function assertTestIsolation({maintenance=false}={}){
     const active=execFileSync('docker',['ps','-q','--filter',`label=com.docker.compose.project=${project}`,'--filter',`label=com.docker.compose.service=${service}`],{cwd:root,encoding:'utf8'}).trim()
     if(active)throw new Error(`${service} original ainda está ativo.`)
    }
-   for(const service of (maintenance?['customer','identity','catalog','supplier']:['pickup','customer','workforce','identity','catalog','pricing','shipment','supplier'])){
+   for(const service of (maintenance?(noCustomer?['identity','catalog','supplier']:['customer','identity','catalog','supplier']):['pickup','customer','workforce','identity','catalog','pricing','shipment','supplier'])){
     const env=inspect(`${service}-service`).Config?.Env??[],prefix=service.toUpperCase()
     for(const entry of [`${prefix}_DATABASE_URL=jdbc:postgresql://shared-postgres:5432/${service}`,`${prefix}_DATABASE_USERNAME=${service}`])if(!env.includes(entry))throw new Error(`Ligação partilhada inválida em ${service}.`)
    }
-   if(maintenance)for(const service of ['pickup','workforce','pricing','shipment']){
+   if(maintenance)for(const service of (noCustomer?['pickup','workforce','pricing','shipment','customer']:['pickup','workforce','pricing','shipment'])){
     const active=execFileSync('docker',['ps','-q','--filter',`label=com.docker.compose.project=${project}`,'--filter',`label=com.docker.compose.service=${service}-service`],{cwd:root,encoding:'utf8'}).trim()
     if(active)throw new Error(`${service}-service não deve estar ativo em manutenção.`)
    }
@@ -50,7 +51,7 @@ export function assertTestIsolation({maintenance=false}={}){
     if(!tmpfs||container.Mounts?.some(m=>m.Type==='volume'&&m.Destination.startsWith(destination)))throw new Error('O Keycloak de teste não usa armazenamento temporário isolado.')
    }
   }
-  for(const service of (maintenance?['customer-service','identity-service','catalog-service']:['pickup-service','customer-service','workforce-service','identity-service','catalog-service','pricing-service','shipment-service']))checkNetworks(inspect(service),service)
+  for(const service of (maintenance?(noCustomer?['identity-service','catalog-service']:['customer-service','identity-service','catalog-service']):['pickup-service','customer-service','workforce-service','identity-service','catalog-service','pricing-service','shipment-service']))checkNetworks(inspect(service),service)
   // Always detect a cutover topology, even if a caller forgot to opt in. Some
   // integration-test cleanup depends on the fee owner and must fail closed.
   const pricing=maintenance?JSON.parse(execFileSync('docker',['inspect',`${project}-pricing-service-1`],{cwd:root,encoding:'utf8'}))[0]:inspect('pricing-service')
